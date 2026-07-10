@@ -1,3 +1,15 @@
+"""
+Bounded Context: Catalog Context
+Aggregate Root: Job
+ 
+Decisões de domínio:
+- original_text é imutável após criação — não existe operação de atualização.
+  Se o usuário quiser modificar, deleta e cria uma nova Job.
+- Status transita em sequência estrita: queued → processing → indexed | error
+  Qualquer outra transição é inválida e o domínio rejeita com exceção.
+- Company não é uma Entity independente — é um atributo de Job neste contexto.
+"""
+
 from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -5,7 +17,11 @@ from api_gateway.src.domain.value_objects.job_status import JobStatus
 from api_gateway.src._common.domain.value_objects import UUID
 from api_gateway.src.domain.exceptions import JobError
 
+
 #-----Aggregate Root -----------------------------------------
+
+class JobId(UUID):
+    pass
 
 @dataclass
 class Job:
@@ -22,8 +38,8 @@ class Job:
     - Não existe operação de atualização de Job.
       Qualquer modificação exige deletar e criar uma nova.
     """
-    
-    id:            UUID
+
+    id:            JobId
     company:       str
     title:         str
     original_text: str
@@ -60,7 +76,8 @@ class Job:
         )
     
     #----- Comportamento de dominio -----------------------------------------
-    def __timezone_utc(self) -> datetime:
+    @staticmethod
+    def __timezone_utc() -> datetime:
         return datetime.now(timezone.utc)
     
     def start_processing(self) -> None:

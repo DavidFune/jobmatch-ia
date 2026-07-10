@@ -17,13 +17,28 @@ class UUID:
  
     @classmethod
     def from_string(cls, raw: str) -> 'UUID':
+        
+        if not raw or raw.strip():
+            raise InvalidUUIDError(f"{cls.__name__}: o valor do ID não pode ser vazio")
+        
         try:
-            return cls(value=uuid.UUID(raw))
+            return cls(value=uuid.UUID(raw.strip()))
         except ValueError:
-            raise InvalidUUIDError(f"'{raw}' não é um UUID válido.")
+            raise InvalidUUIDError(f"{cls.__name__}: '{raw}' não é um UUID válido.")
  
     def __str__(self) -> str:
         return str(self.value)
+
+    def __eq__(self, other: object) -> bool:
+
+        if not isinstance(other, self.__class__):
+            return False
+        return self.value == other.value
+    def __hash__(self) -> int:
+        return hash((self.__class__, self.value))
     
 class InvalidUUIDError(Exception):
     """Levantada quando um JobId é construído com valor inválido."""
+
+
+
