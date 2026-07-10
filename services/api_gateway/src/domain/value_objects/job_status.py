@@ -1,5 +1,5 @@
 from enum import Enum
-from exceptions import InvalidStatusTransitionError
+from api_gateway.src.domain.exceptions import InvalidStatusTransitionError
 
 class JobStatus(str, Enum):
     """
