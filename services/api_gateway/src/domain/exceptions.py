@@ -37,3 +37,11 @@ class EmptyProfileTextError(ProfileError):
     Levantada quando se tenta criar ou atualizar um Profile
     com texto vazio — sem conteúdo para indexar.
     """
+
+# ── Exceções de Domain Event ───────────────────────────────────────────────────────
+
+class UnknownEventError(Exception):
+    """
+    Levantada quando um consumer recebe um tipo de evento
+    que não está registrado no sistema.
+    """

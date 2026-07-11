@@ -7,10 +7,12 @@ Decisões de domínio:
   sem quebrar o contrato do domínio.
 - Ao atualizar o texto, o Profile é substituído integralmente (always fresh).
   Não existe merge ou atualização parcial — chunks anteriores são descartados
-  pelo worker-perfil antes de indexar o novo conteúdo.
-- ProfileStatus controla se o perfil está pronto para ser usado em análises.
-  Um perfil PENDING não participa de análises.
+  pelo worker-profile antes de indexar o novo conteúdo.
+- ProfileStatus controla se o profile está pronto para ser usado em análises.
+  Um profile PENDING não participa de análises.
 """
+from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import datetime
 from api_gateway.src._common.domain.value_objects import UUID
@@ -40,7 +42,7 @@ class Profile(AggregateRoot):
 
     Regra de negócio explícita (always fresh):
     - Ao receber novo texto via update(), o Profile transita para UPDATING.
-    - O worker-perfil limpa os chunks anteriores antes de inserir os novos.
+    - O worker-profile limpa os chunks anteriores antes de inserir os novos.
       O domínio não conhece esse detalhe — apenas sinaliza a intenção
       através do status e do Domain Event ProfileUpdated.
     """
@@ -63,7 +65,7 @@ class Profile(AggregateRoot):
     def create(cls, text: str) -> 'Profile':
         """
         Cria um novo Profile com status PENDING.
-        O Profile nasce aguardando indexação pelo worker-perfil.
+        O Profile nasce aguardando indexação pelo worker-profile.
         """
         cls._validate_required(text, 'current_text')
 
@@ -87,7 +89,7 @@ class Profile(AggregateRoot):
 
         Não existe atualização parcial — o texto é sempre substituído por completo.
         O Domain Event ProfileUpdated será publicado pelo Application Layer
-        para acionar o worker-perfil, que limpará os chunks anteriores
+        para acionar o worker-profile, que limpará os chunks anteriores
         e reindexará o novo conteúdo.
         """
         self._validate_required(new_text, 'current_text')
@@ -99,7 +101,7 @@ class Profile(AggregateRoot):
 
     def mark_as_indexed(self, total_chunks: int) -> None:
         """
-        Transita o Profile para INDEXED após o worker-perfil
+        Transita o Profile para INDEXED após o worker-profile
         concluir o chunking e a geração de embeddings.
 
         Args:

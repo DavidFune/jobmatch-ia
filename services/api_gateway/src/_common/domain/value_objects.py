@@ -1,3 +1,4 @@
+from __future__ import annotations
 from dataclasses import dataclass
 import uuid
 
@@ -18,7 +19,7 @@ class UUID:
     @classmethod
     def from_string(cls, raw: str) -> 'UUID':
         
-        if not raw or raw.strip():
+        if not raw or not raw.strip():
             raise InvalidUUIDError(f"{cls.__name__}: o valor do ID não pode ser vazio")
         
         try:

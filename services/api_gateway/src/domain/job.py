@@ -63,7 +63,7 @@ class Job:
         cls._validate_required(title, "title")
         cls._validate_required(original_text, "original_text")
 
-        now = datetime.now(timezone.utc)
+        now = cls.__timezone_utc()
         return cls(
             id=UUID.new(),
             company=company,
