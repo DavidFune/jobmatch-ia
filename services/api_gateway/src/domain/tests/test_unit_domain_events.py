@@ -35,7 +35,7 @@ class TestEventPrinciples:
         event_b = make_job_created()
 
         assert isinstance(event_a.event_id, UUID)
-        assert event_a.event_id != event_b.event_id
+        assert event_a.event_id.__eq__(event_b.event_id) == False
 
     def test_occurred_at_is_set_automatically_in_utc(self):
         event = make_job_created()
