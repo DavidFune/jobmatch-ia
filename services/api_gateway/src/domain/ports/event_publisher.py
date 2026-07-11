@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from domain.events import (
+from src.domain.events import (
     JobCreated,
     JobDeleted,
     ProfileUpdated,
