@@ -13,9 +13,9 @@ Decisões de domínio:
 from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from api_gateway.src.domain.value_objects.job_status import JobStatus
-from api_gateway.src._common.domain.value_objects import UUID
-from api_gateway.src.domain.exceptions import JobError
+from src.domain.value_objects.job_status import JobStatus
+from src._common.domain.value_objects import UUID
+from src.domain.exceptions import JobError
 
 
 #-----Aggregate Root -----------------------------------------

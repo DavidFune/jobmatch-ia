@@ -1,5 +1,5 @@
 from enum import Enum
-from api_gateway.src.domain.exceptions import (
+from src.domain.exceptions import (
     InvalidProfileStatusTransitionError
 )
 

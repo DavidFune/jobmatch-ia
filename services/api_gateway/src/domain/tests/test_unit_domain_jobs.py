@@ -2,12 +2,12 @@ from datetime import timezone
 
 import pytest
 
-from api_gateway.src.domain.job import Job
-from api_gateway.src.domain.exceptions import (
+from src.domain.job import Job
+from src.domain.exceptions import (
     JobError,
     InvalidStatusTransitionError,
 )
-from api_gateway.src.domain.value_objects.job_status import JobStatus
+from src.domain.value_objects.job_status import JobStatus
 
 
 def make_job() -> Job:

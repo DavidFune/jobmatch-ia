@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from api_gateway.src._common.domain.value_objects import UUID
+from src._common.domain.value_objects import UUID
 
 @dataclass(frozen=True)
 class DomainEvent:

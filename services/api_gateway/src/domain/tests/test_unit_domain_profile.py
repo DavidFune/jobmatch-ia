@@ -2,12 +2,12 @@ from datetime import timezone
 
 import pytest
 
-from api_gateway.src.domain.profile import Profile
-from api_gateway.src.domain.exceptions import (
+from src.domain.profile import Profile
+from src.domain.exceptions import (
     ProfileError,
     InvalidProfileStatusTransitionError,
 )
-from api_gateway.src.domain.value_objects.profile_status import ProfileStatus
+from src.domain.value_objects.profile_status import ProfileStatus
 
 
 def make_profile(text: str = "experiência em backend") -> Profile:

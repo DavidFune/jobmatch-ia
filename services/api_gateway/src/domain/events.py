@@ -18,9 +18,9 @@ Fluxo de publicação:
 
 from __future__ import annotations
 from dataclasses import dataclass
-from api_gateway.src._common.domain.events import DomainEvent
-from api_gateway.src._common.domain.value_objects import UUID
-from api_gateway.src.domain.exceptions import UnknownEventError
+from src._common.domain.events import DomainEvent
+from src._common.domain.value_objects import UUID
+from src.domain.exceptions import UnknownEventError
 from datetime import datetime
 
 # ---- Catalog Context Events -----------------------------------------------------------------

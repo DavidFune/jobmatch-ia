@@ -3,8 +3,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from api_gateway.src._common.domain.value_objects import UUID
-from api_gateway.src.domain.events import (
+from src._common.domain.value_objects import UUID
+from src.domain.events import (
     JobCreated,
     JobDeleted,
     ProfileUpdated,
@@ -12,7 +12,7 @@ from api_gateway.src.domain.events import (
     serialize_event,
     deserialize_event,
 )
-from api_gateway.src.domain.exceptions import UnknownEventError
+from src.domain.exceptions import UnknownEventError
 
 
 ALL_EVENT_TYPES = [JobCreated, JobDeleted, ProfileUpdated, ProfileIndexed]

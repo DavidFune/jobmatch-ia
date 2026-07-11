@@ -15,12 +15,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from api_gateway.src._common.domain.value_objects import UUID
-from api_gateway.src.domain.exceptions import (
+from src._common.domain.value_objects import UUID
+from src.domain.exceptions import (
     ProfileError
 )
-from api_gateway.src.domain.value_objects.profile_status import ProfileStatus
-from api_gateway.src._common.domain.aggregate_root import AggregateRoot
+from src.domain.value_objects.profile_status import ProfileStatus
+from src._common.domain.aggregate_root import AggregateRoot
 from datetime import datetime, timezone
 
 
