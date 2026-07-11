@@ -1,6 +1,4 @@
 """
-tests/application/test_create_job.py
-
 Testes unitários do use case CreateJobUseCase.
 
 Cenários cobertos:

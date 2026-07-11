@@ -28,3 +28,17 @@ class CreateJobOutput:
     """
     job_id:  str
     status:  str
+
+@dataclass(frozen=True)
+class DeleteJobInput:
+    job_id: str
+
+
+@dataclass(frozen=True)
+class DeleteJobOutput:
+    """
+    Confirma a remoção com o job_id deletado.
+    Permite ao caller (Gradio) atualizar a lista sem nova requisição.
+    """
+    job_id:  str
+    deleted: bool
