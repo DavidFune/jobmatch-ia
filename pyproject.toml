@@ -5,8 +5,11 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "boto3>=1.43.46",
+    "botocore>=1.43.46",
     "pytest-aiohttp>=1.1.1",
     "pytest-asyncio>=1.4.0",
+    "sqlalchemy>=2.0.51",
 ]
 
 [tool.pytest.ini_options]

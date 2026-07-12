@@ -1,0 +1,42 @@
+from sqlalchemy import Column, DateTime, Integer, String, Text
+from sqlalchemy.dialects.postgresql import UUID
+
+from src.infrastructure.repositories.sqlalchemy.database import Base
+
+
+class JobModel(Base):
+    """
+    ORM model da tabela jobs — pertence exclusivamente à infraestrutura.
+    O domínio nunca importa esta classe.
+
+    Mantém apenas dados relacionais — sem embedding, sem chunks.
+    A coluna status usa String para compatibilidade com o Enum do domínio.
+    """
+    __tablename__ = "jobs"
+
+    id            = Column(UUID(as_uuid=True), primary_key=True)
+    company       = Column(String(255), nullable=False)
+    title         = Column(String(255), nullable=False)
+    original_text = Column(Text, nullable=False)
+    status        = Column(String(50), nullable=False, default="queued")
+    error_reason  = Column(Text, nullable=True)
+    created_at    = Column(DateTime, nullable=False)
+    updated_at    = Column(DateTime, nullable=False)
+
+class ProfileModel(Base):
+    """
+    ORM model da tabela profiles — pertence exclusivamente à infraestrutura.
+    O domínio nunca importa esta classe.
+
+    total_chunks é nullable — só tem valor após indexação bem-sucedida.
+    current_text é armazenado para permitir reprocessamento sem resubmissão.
+    """
+    __tablename__ = "profiles"
+
+    id            = Column(UUID(as_uuid=True), primary_key=True)
+    current_text  = Column(Text, nullable=False)
+    status        = Column(String(50), nullable=False, default="pending")
+    total_chunks  = Column(Integer, nullable=True)
+    error_reason  = Column(Text, nullable=True)
+    created_at    = Column(DateTime, nullable=False)
+    updated_at    = Column(DateTime, nullable=False)
