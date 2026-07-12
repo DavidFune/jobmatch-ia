@@ -21,7 +21,7 @@ from src.domain.events import ProfileUpdated
 from src.domain.value_objects.profile_status import ProfileStatus
 from src.domain.ports.profile_repository import ProfileRepository
 from src.domain.ports.event_publisher import EventPublisher
-from src.application.dto.job_dto import UpdateProfileInput, UpdateProfileOutput
+from src.application.dto.profile_dto import UpdateProfileInput, UpdateProfileOutput
 
 class UpdateProfileUseCase:
  

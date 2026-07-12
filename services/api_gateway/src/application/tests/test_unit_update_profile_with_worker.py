@@ -22,7 +22,8 @@ from __future__ import annotations
 
 import pytest
 
-from src.application.update_profile import UpdateProfileInput, UpdateProfileUseCase
+from src.application.update_profile import UpdateProfileUseCase
+from src.application.dto.profile_dto import UpdateProfileInput
 from src.application.get_profile import GetProfileUseCase
 from src.domain.profile import ProfileId, ProfileStatus
 from src._common.domain.ports.in_memory_profile_repository import InMemoryProfileRepository
