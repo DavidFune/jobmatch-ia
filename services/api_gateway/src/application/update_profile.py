@@ -55,7 +55,7 @@ class UpdateProfileUseCase:
                para fluxo always fresh (limpa chunks antigos + reindexar)
 
         Exceções propagadas:
-            - EmptyProfileTextError: texto vazio (lançada em Profile.create/update)
+            - ProfileError: texto vazio (lançada em Profile.create/update)
             - Exceções de infraestrutura: propagadas sem captura
         """
         existing_profile = await self._profile_repository.find_current()

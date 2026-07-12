@@ -42,7 +42,7 @@ class ProfileStatus(str, Enum):
 
 
 _VALID_TRANSITIONS: dict[ProfileStatus, set[ProfileStatus]] = {
-    ProfileStatus.PENDING:  {ProfileStatus.INDEXED, ProfileStatus.ERROR},
+    ProfileStatus.PENDING:  {ProfileStatus.UPDATING, ProfileStatus.INDEXED, ProfileStatus.ERROR},
     ProfileStatus.INDEXED:  {ProfileStatus.UPDATING},
     ProfileStatus.UPDATING: {ProfileStatus.INDEXED, ProfileStatus.ERROR},
     ProfileStatus.ERROR:    {ProfileStatus.PENDING},

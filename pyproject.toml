@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [tool.pytest.ini_options]
-pythonpath = ["services"]
+pythonpath = ["services/api_gateway"]
 testpaths = ["services"]
 
 [dependency-groups]

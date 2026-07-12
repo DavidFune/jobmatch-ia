@@ -32,12 +32,6 @@ class InvalidProfileIdError(ProfileError):
     """Levantada quando um ProfileId é construído com valor inválido."""
 
 
-class EmptyProfileTextError(ProfileError):
-    """
-    Levantada quando se tenta criar ou atualizar um Profile
-    com texto vazio — sem conteúdo para indexar.
-    """
-
 # ── Exceções de Domain Event ───────────────────────────────────────────────────────
 
 class UnknownEventError(Exception):
