@@ -18,18 +18,13 @@ from __future__ import annotations
 
 from src.domain.profile import Profile
 from src.domain.events import ProfileUpdated
+from src.domain.value_objects.profile_status import ProfileStatus
 from src.domain.ports.profile_repository import ProfileRepository
 from src.domain.ports.event_publisher import EventPublisher
 from src.application.dto.job_dto import UpdateProfileInput, UpdateProfileOutput
 
 class UpdateProfileUseCase:
-    """
-    Orquestra a criação ou atualização do Profile (upsert semântico).
-
-    Recebe dependências via construtor para permitir
-    InMemoryRepository nos testes unitários.
-    """
-
+ 
     def __init__(
         self,
         profile_repository: ProfileRepository,
@@ -37,41 +32,23 @@ class UpdateProfileUseCase:
     ) -> None:
         self._profile_repository = profile_repository
         self._event_publisher    = event_publisher
-
+ 
     async def execute(self, input_data: UpdateProfileInput) -> UpdateProfileOutput:
         """
         Executa o upsert semântico do Profile.
-
-        Fluxo para Profile NOVO:
-            1. Profile.create() — valida texto e cria com status PENDING
-            2. profile_repository.save() — persiste no banco
-            3. event_publisher.publish_profile_updated() — aciona worker-perfil
-
-        Fluxo para Profile EXISTENTE:
-            1. profile_repository.find_current() — carrega Profile atual
-            2. Profile.update() — substitui texto, transita para UPDATING
-            3. profile_repository.save() — persiste atualização no banco
-            4. event_publisher.publish_profile_updated() — aciona worker-perfil
-               para fluxo always fresh (limpa chunks antigos + reindexar)
-
-        Exceções propagadas:
-            - ProfileError: texto vazio (lançada em Profile.create/update)
-            - Exceções de infraestrutura: propagadas sem captura
+ 
+        Decide qual operação de domínio chamar com base no status atual:
+        - Não existe ou ERROR → Profile.create() → status: PENDING
+        - PENDING, UPDATING, INDEXED → Profile.update() → status: UPDATING
         """
-        existing_profile = await self._profile_repository.find_current()
-        is_new = existing_profile is None
-
-        if is_new:
-            # Criação — Profile nasce com status PENDING
-            profile = Profile.create(text=input_data.text)
-        else:
-            # Atualização — always fresh, transita para UPDATING
-            profile = existing_profile
-            profile.update(new_text=input_data.text)
-
-        # Persiste antes de publicar — consistência garantida
+        existing = await self._profile_repository.find_current()
+ 
+        is_new  = existing is None or existing.status == ProfileStatus.ERROR
+        profile = self._resolve_profile(existing, input_data.text, is_new)
+ 
+        # Persiste antes de publicar — estado consistente no banco primeiro
         await self._profile_repository.save(profile)
-
+ 
         # Publica Domain Event — aciona worker-perfil via SQS
         await self._event_publisher.publish_profile_updated(
             ProfileUpdated(
@@ -79,9 +56,27 @@ class UpdateProfileUseCase:
                 profile_text=profile.current_text,
             )
         )
-
+ 
         return UpdateProfileOutput(
             profile_id=str(profile.id),
             status=profile.status.value,
             is_new_profile=is_new,
         )
+ 
+    @staticmethod
+    def _resolve_profile(
+        existing: Profile | None,
+        text: str,
+        is_new: bool,
+    ) -> Profile:
+        """
+        Retorna o Profile correto para persistência.
+ 
+        Separado em método estático para facilitar leitura do execute()
+        e tornar a lógica de decisão testável de forma isolada se necessário.
+        """
+        if is_new:
+            return Profile.create(text=text)
+ 
+        existing.update(new_text=text)
+        return existing

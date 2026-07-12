@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from domain.ports.profile_repository import ProfileRepository
+from src.domain.ports.profile_repository import ProfileRepository
 
 
 # ── Exceções de Application ───────────────────────────────────────────────────

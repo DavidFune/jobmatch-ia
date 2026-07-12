@@ -27,7 +27,7 @@ class InMemoryProfileRepository(ProfileRepository):
         """
         if not self._store:
             return None
-        return next(iter(self._store.values()))
+        return next(reversed(self._store.values()))
 
     async def find_by_id(self, profile_id: ProfileId) -> Profile | None:
         return self._store.get(str(profile_id))
