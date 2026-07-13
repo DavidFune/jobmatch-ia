@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# infra/localstack/init-aws.sh
 # Executado automaticamente pelo LocalStack de DEV após inicializar.
 
 set -euo pipefail

@@ -1,0 +1,162 @@
+# docker-compose.test.yml — Override para testes de integração e E2E
+#
+# Uso:
+#   docker-compose -f docker-compose.yml -f docker-compose.test.yml up -d
+#   pytest tests/integration/ tests/e2e/
+#   docker-compose -f docker-compose.yml -f docker-compose.test.yml down -v
+#
+# Diferenças em relação ao dev:
+# - Banco isolado (jobmatch_test) — nunca contamina dados de dev
+# - Filas SQS isoladas (queue-jobs-test, queue-profile-test)
+# - Ollama compartilhado com dev (mesmo volume) — evita baixar modelos novamente
+# - Serviços sobem com portas diferentes — dev e test podem rodar simultaneamente
+# - Variável ENVIRONMENT=test — adapters podem ter comportamentos específicos
+# - Sem Gradio — testes não usam interface visual
+# - after_tests: banco e filas são destruídos via `down -v`
+
+services:
+
+  # ── Infraestrutura isolada para testes ────────────────────────────────────
+
+  postgres-test:
+    image: pgvector/pgvector:pg16
+    container_name: jobmatch-postgres-test
+    environment:
+      POSTGRES_DB: jobmatch_test
+      POSTGRES_USER: jobmatch
+      POSTGRES_PASSWORD: jobmatch
+    volumes:
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+      # Volume nomeado separado — isolado do pgdata de dev
+      - pgdata-test:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"   # porta diferente — dev e test rodam simultaneamente
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobmatch -d jobmatch_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  localstack-test:
+    image: localstack/localstack:3.8.1
+    container_name: jobmatch-localstack-test
+    environment:
+      SERVICES: sqs,s3,ssm
+      DEFAULT_REGION: us-east-1
+      DISABLE_EVENTS: 1
+    volumes:
+      - ./infra/localstack/init-aws-test.sh:/etc/localstack/init/ready.d/init-aws.sh
+      - localstack-data-test:/var/lib/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "4567:4566"   # porta diferente — dev e test rodam simultaneamente
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal sqs list-queues || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  ollama-test:
+    # Reutiliza o mesmo volume do dev — modelos já baixados, sem redownload
+    image: ollama/ollama:latest
+    container_name: jobmatch-ollama-test
+    volumes:
+      - ollama-data:/root/.ollama   # mesmo volume do dev
+    ports:
+      - "11435:11434"   # porta diferente
+    entrypoint: ["ollama", "serve"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:11434/api/tags || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  # ── Serviços da aplicação — apontando para infra de teste ─────────────────
+
+  api-gateway:
+    container_name: jobmatch-api-gateway-test
+    ports:
+      - "8010:8000"   # porta diferente — dev e test rodam simultaneamente
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      localstack-test:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://jobmatch:jobmatch@postgres-test:5432/jobmatch_test
+      SQS_ENDPOINT: http://localstack-test:4566
+      SQS_QUEUE_JOBS: queue-jobs-test
+      SQS_QUEUE_PROFILE: queue-profile-test
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      ENVIRONMENT: test
+
+  worker-jobs:
+    container_name: jobmatch-worker-jobs-test
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      localstack-test:
+        condition: service_healthy
+      ollama-test:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://jobmatch:jobmatch@postgres-test:5432/jobmatch_test
+      SQS_ENDPOINT: http://localstack-test:4566
+      QUEUE_NAME: queue-jobs-test
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      OLLAMA_URL: http://ollama-test:11434
+      EMBEDDING_MODEL: bge-m3:567m
+      ENVIRONMENT: test
+
+  worker-profile:
+    container_name: jobmatch-worker-profile-test
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      localstack-test:
+        condition: service_healthy
+      ollama-test:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://jobmatch:jobmatch@postgres-test:5432/jobmatch_test
+      SQS_ENDPOINT: http://localstack-test:4566
+      QUEUE_NAME: queue-profile-test
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+      OLLAMA_URL: http://ollama-test:11434
+      EMBEDDING_MODEL: bge-m3:567m
+      ENVIRONMENT: test
+
+  agent-service:
+    container_name: jobmatch-agent-service-test
+    ports:
+      - "8011:8001"   # porta diferente
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      ollama-test:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://jobmatch:jobmatch@postgres-test:5432/jobmatch_test
+      OLLAMA_URL: http://ollama-test:11434
+      OPENAI_API_KEY: ""
+      LLM_MODEL: gemma3:4b
+      ENVIRONMENT: test
+
+  # Gradio não sobe em ambiente de teste — testes E2E chamam a API diretamente
+
+# ── Volumes isolados de teste ─────────────────────────────────────────────────
+
+volumes:
+  pgdata-test:
+  localstack-data-test:
+  ollama-data:   # compartilhado com dev — modelos reutilizados
+    external: true   # deve existir antes (criado pelo dev compose)
