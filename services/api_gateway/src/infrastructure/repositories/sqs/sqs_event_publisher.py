@@ -1,14 +1,12 @@
 """
-services/api-gateway/src/infrastructure/publishers/sqs_event_publisher.py
-
 Adapter de saída — implementação concreta do EventPublisher usando AWS SQS.
 
 Em desenvolvimento: aponta para LocalStack (http://localstack:4566)
 Em produção: aponta para AWS SQS real (sem código diferente — só variável de ambiente)
 
 Decisões de implementação:
-- Cada tipo de evento tem sua fila dedicada — routing explícito no adapter,
-  não no domínio. O domínio publica um evento; o adapter decide para qual fila.
+- Cada tipo de evento tem sua queue dedicada — routing explícito no adapter,
+  não no domínio. O domínio publica um evento; o adapter decide para qual queue.
 - serialize_event() do domínio gera o payload JSON — o adapter apenas
   envolve em MessageBody e envia. Serialização é responsabilidade do domínio.
 - MessageGroupId e MessageDeduplicationId são configurados para suportar
@@ -53,33 +51,33 @@ class SQSEventPublisher(EventPublisher):
             aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
             aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
         )
-        # URLs das filas — resolvidas em runtime para suportar múltiplos ambientes
-        self._queue_jobs_url    = self._resolve_queue_url("fila-vagas")
-        self._queue_profile_url = self._resolve_queue_url("fila-perfil")
+        # URLs das queues — resolvidas em runtime para suportar múltiplos ambientes
+        self._queue_jobs_url    = self._resolve_queue_url("queue-jobs")
+        self._queue_profile_url = self._resolve_queue_url("queue-profile")
 
     def _resolve_queue_url(self, queue_name: str) -> str:
         """
-        Resolve a URL da fila SQS pelo nome.
+        Resolve a URL da queue SQS pelo nome.
         Chamado uma vez na inicialização — não a cada publicação.
-        Lança exceção na inicialização se a fila não existir,
+        Lança exceção na inicialização se a queue não existir,
         evitando falhas silenciosas em runtime.
         """
         try:
             response = self._client.get_queue_url(QueueName=queue_name)
             url = response["QueueUrl"]
-            logger.info("Fila SQS resolvida: %s → %s", queue_name, url)
+            logger.info("queue SQS resolvida: %s → %s", queue_name, url)
             return url
         except ClientError as e:
             raise RuntimeError(
-                f"Não foi possível resolver a URL da fila '{queue_name}'. "
-                f"Verifique se o LocalStack está rodando e as filas foram criadas. "
+                f"Não foi possível resolver a URL da queue '{queue_name}'. "
+                f"Verifique se o LocalStack está rodando e as queues foram criadas. "
                 f"Erro: {e}"
             ) from e
 
     def _publish(self, queue_url: str, event_dict: dict) -> None:
         """
         Método interno de publicação — envolve o payload em MessageBody
-        e envia para a fila SQS.
+        e envia para a queue SQS.
 
         Loga o event_id para rastreabilidade — permite correlacionar
         a publicação com o consumo no worker via logs do CloudWatch/Datadog.
@@ -110,15 +108,15 @@ class SQSEventPublisher(EventPublisher):
 
     async def publish_job_created(self, event: JobCreated) -> None:
         """
-        Publica JobCreated na fila fila-vagas.
-        O worker-vagas consome e inicia o processo de indexação.
+        Publica JobCreated na queue queue-jobs.
+        O worker-jobs consome e inicia o processo de indexação.
         """
         self._publish(self._queue_jobs_url, serialize_event(event))
 
     async def publish_job_deleted(self, event: JobDeleted) -> None:
         """
-        Publica JobDeleted na fila fila-vagas.
-        O worker-vagas consome e remove os chunks do PGVector.
+        Publica JobDeleted na queue queue-jobs.
+        O worker-jobs consome e remove os chunks do PGVector.
         """
         self._publish(self._queue_jobs_url, serialize_event(event))
 
@@ -126,14 +124,14 @@ class SQSEventPublisher(EventPublisher):
 
     async def publish_profile_updated(self, event: ProfileUpdated) -> None:
         """
-        Publica ProfileUpdated na fila fila-perfil.
-        O worker-perfil consome e executa o fluxo always fresh de reindexação.
+        Publica ProfileUpdated na queue queue-profile.
+        O worker-profile consome e executa o fluxo always fresh de reindexação.
         """
         self._publish(self._queue_profile_url, serialize_event(event))
 
     async def publish_profile_indexed(self, event: ProfileIndexed) -> None:
         """
-        Publica ProfileIndexed na fila fila-perfil.
+        Publica ProfileIndexed na queue queue-profile.
         O api-gateway consome para atualizar o status do Profile para INDEXED.
         """
         self._publish(self._queue_profile_url, serialize_event(event))

@@ -1,0 +1,106 @@
+# docker-compose.dev.yml — Override de desenvolvimento
+#
+# Uso: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+#
+# O que este arquivo adiciona ao base:
+# - PostgreSQL + PGVector container local
+# - LocalStack (SQS, S3, SSM)
+# - Ollama com modelos bge-m3:567m (embeddings) e gemma3:4b (LLM)
+# - Variáveis de ambiente apontando para serviços locais
+# - Volumes para persistência entre restarts
+
+services:
+
+  # ── Infraestrutura local ───────────────────────────────────────────────────
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: jobmatch-postgres
+    environment:
+      POSTGRES_DB: jobmatch
+      POSTGRES_USER: jobmatch
+      POSTGRES_PASSWORD: jobmatch
+    volumes:
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobmatch -d jobmatch"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  localstack:
+    image: localstack/localstack:latest
+    container_name: jobmatch-localstack
+    environment:
+      SERVICES: sqs,s3,ssm
+      DEFAULT_REGION: us-east-1
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN}
+    volumes:
+      # Monta o script em diretório temporário — o entrypoint copia com chmod
+      - ./infra/localstack/init-aws.sh:/tmp/init-aws.sh
+      - localstack-data:/var/lib/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
+    # Copia o script para o diretório correto com permissão de execução
+    # antes de iniciar o LocalStack
+    entrypoint: >
+      sh -c "
+        mkdir -p /etc/localstack/init/ready.d &&
+        cp /tmp/init-aws.sh /etc/localstack/init/ready.d/init-aws.sh &&
+        chmod +x /etc/localstack/init/ready.d/init-aws.sh &&
+        exec docker-entrypoint.sh
+      "
+    ports:
+      - "4566:4566"
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal sqs list-queues || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: jobmatch-ollama
+    volumes:
+      - ollama-data:/root/.ollama
+    ports:
+      - "11434:11434"
+    # Puxa os modelos necessários na inicialização se ainda não existirem.
+    # Caso já tem os modelos instalados localmente, o volume ollama-data
+    # os reutiliza sem baixar novamente.
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 5 && ollama pull bge-m3:567m && ollama pull gemma3:4b && wait"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:11434/api/tags || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # ── Serviços da aplicação — override com variáveis dev ────────────────────
+
+  api-gateway:
+    container_name: jobmatch-api-gateway
+    depends_on:
+      postgres:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://jobmatch:jobmatch@postgres:5432/jobmatch
+      SQS_ENDPOINT: http://localstack:4566
+      SQS_QUEUE_JOBS: queue-jobs
+      SQS_QUEUE_PROFILE: queue-profile
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      ENVIRONMENT: dev
+
+# ── Volumes dev ───────────────────────────────────────────────────────────────
+
+volumes:
+  pgdata:
+  localstack-data:
+  ollama-data:
