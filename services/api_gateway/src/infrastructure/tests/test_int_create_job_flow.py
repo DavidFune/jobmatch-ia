@@ -95,7 +95,7 @@ async def test_create_job_publishes_to_sqs(
 ):
     """
     Após CreateJobUseCase.execute(), deve existir uma mensagem JobCreated
-    na fila fila-vagas-test com o payload correto.
+    na fila queue-jobs-test com o payload correto.
     """
     output = await create_use_case.execute(CreateJobInput(
         company="Anthropic",
@@ -199,7 +199,7 @@ async def test_worker_status_update_reflected_in_get_status(
     Simula o worker atualizando o status após indexação.
     GetJobStatusUseCase deve refletir o novo status do banco real.
 
-    Este teste simula o que o worker-vagas faria ao consumir
+    Este teste simula o que o worker-jobs faria ao consumir
     o evento JobCreated da fila — sem precisar do worker real rodando.
     """
     # Usuário cria a Job
