@@ -15,14 +15,14 @@ import os
 import boto3
 from botocore.exceptions import ClientError
 
-from domain.events import (
+from src.domain.events import (
     JobCreated,
     JobDeleted,
     ProfileIndexed,
     ProfileUpdated,
     serialize_event,
 )
-from domain.ports.event_publisher import EventPublisher
+from src.domain.ports.event_publisher import EventPublisher
 
 logger = logging.getLogger(__name__)
 
