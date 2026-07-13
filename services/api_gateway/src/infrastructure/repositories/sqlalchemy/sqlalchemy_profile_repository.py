@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.profile import Profile, ProfileId, ProfileStatus
 from src.domain.ports.profile_repository import ProfileRepository
-from src.infrastructure.repositories.sqlalchemy.modules import ProfileModel
+from src.infrastructure.repositories.sqlalchemy.models import ProfileModel
 
 class SQLAlchemyProfileRepository(ProfileRepository):
     """

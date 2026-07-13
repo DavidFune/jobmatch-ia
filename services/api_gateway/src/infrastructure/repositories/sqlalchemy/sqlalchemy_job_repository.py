@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.job import Job, JobId, JobStatus
 from src.domain.ports.job_repository import JobRepository
-from src.infrastructure.repositories.sqlalchemy.modules import JobModel
+from src.infrastructure.repositories.sqlalchemy.models import JobModel
 
 
 class SQLAlchemyJobRepository(JobRepository):

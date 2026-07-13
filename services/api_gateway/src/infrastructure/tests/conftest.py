@@ -1,0 +1,141 @@
+"""
+Fixtures para testes de integração do api-gateway.
+
+Pré-requisito: ambiente de teste rodando via:
+    docker-compose -f docker-compose.yml -f docker-compose.test.yml up -d
+
+O que este conftest configura:
+- Sessão async conectada ao PostgreSQL de teste (porta 5433)
+- Cliente SQS apontando para LocalStack de teste (porta 4567)
+- Limpeza do banco e das filas entre cada teste
+- Injeção das dependências reais nos use cases
+"""
+
+from __future__ import annotations
+
+import json
+import os
+
+import boto3
+import pytest
+import pytest_asyncio
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from src.infrastructure.repositories.sqlalchemy.database import Base
+from src.infrastructure.repositories.sqlalchemy.models import JobModel, ProfileModel
+
+# ── Configuração do ambiente de teste ─────────────────────────────────────────
+
+# Banco isolado de teste — porta 5433, banco jobmatch_test
+TEST_DATABASE_URL = os.getenv(
+    "TEST_DATABASE_URL",
+    "postgresql+asyncpg://jobmatch:jobmatch@localhost:5433/jobmatch_test",
+)
+
+# LocalStack de teste — porta 4567
+TEST_SQS_ENDPOINT = os.getenv("TEST_SQS_ENDPOINT", "http://localhost:4567")
+TEST_QUEUE_JOBS   = os.getenv("TEST_QUEUE_JOBS",    "queue-jobs-test")
+TEST_QUEUE_PROFILE = os.getenv("TEST_QUEUE_PROFILE", "queue-profile-test")
+
+
+# ── Engine e session factory ──────────────────────────────────────────────────
+
+@pytest.fixture(scope="session")
+def test_engine():
+    """
+    Engine criado uma vez por sessão de testes.
+    NullPool — sem pool de conexões, cada operação abre e fecha.
+    Garante isolamento total entre testes.
+    """
+    return create_async_engine(
+        TEST_DATABASE_URL,
+        poolclass=NullPool,
+        echo=False,
+    )
+
+
+@pytest.fixture(scope="session")
+def session_factory(test_engine):
+    return async_sessionmaker(
+        bind=test_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+        autocommit=False,
+        autoflush=False,
+    )
+
+
+@pytest_asyncio.fixture(scope="function")
+async def db_session(session_factory) -> AsyncSession:
+    """
+    Sessão async por função de teste.
+    Limpa todas as tabelas após cada teste — estado sempre limpo.
+    """
+    async with session_factory() as session:
+        yield session
+        # Cleanup após o teste — ordem importa por causa das FKs
+        await session.execute(__import__("sqlalchemy", fromlist=["text"]).text(
+            "TRUNCATE TABLE analyses, job_chunks, profile_chunks, jobs, profiles RESTART IDENTITY CASCADE"
+        ))
+        await session.commit()
+
+
+# ── Cliente SQS ───────────────────────────────────────────────────────────────
+
+@pytest.fixture(scope="session")
+def sqs_client():
+    """
+    Cliente SQS apontando para LocalStack de teste.
+    Criado uma vez por sessão.
+    """
+    return boto3.client(
+        "sqs",
+        endpoint_url=TEST_SQS_ENDPOINT,
+        region_name="us-east-1",
+        aws_access_key_id="test",
+        aws_secret_access_key="test",
+    )
+
+
+@pytest.fixture(scope="session")
+def queue_urls(sqs_client) -> dict[str, str]:
+    """
+    Resolve e cacheia as URLs das filas de teste.
+    """
+    return {
+        "jobs":    sqs_client.get_queue_url(QueueName=TEST_QUEUE_JOBS)["QueueUrl"],
+        "profile": sqs_client.get_queue_url(QueueName=TEST_QUEUE_PROFILE)["QueueUrl"],
+    }
+
+
+@pytest.fixture(autouse=True)
+def purge_queues(sqs_client, queue_urls):
+    """
+    Purga as filas de teste antes de cada teste.
+    Garante que mensagens de testes anteriores não interferem.
+    autouse=True — aplicado automaticamente em todos os testes de integração.
+    """
+    yield
+    # Purga após o teste
+    for url in queue_urls.values():
+        try:
+            sqs_client.purge_queue(QueueUrl=url)
+        except Exception:
+            pass  # ignora se a fila já está vazia
+
+
+# ── Helpers de asserção SQS ───────────────────────────────────────────────────
+
+def receive_messages(sqs_client, queue_url: str, max_messages: int = 1) -> list[dict]:
+    """
+    Recebe e deserializa mensagens de uma fila SQS.
+    Usado nos testes para verificar o que foi publicado.
+    """
+    response = sqs_client.receive_message(
+        QueueUrl=queue_url,
+        MaxNumberOfMessages=max_messages,
+        WaitTimeSeconds=3,  # long polling curto para testes
+    )
+    messages = response.get("Messages", [])
+    return [json.loads(msg["Body"]) for msg in messages]
