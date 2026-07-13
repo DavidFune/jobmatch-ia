@@ -17,8 +17,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     status        VARCHAR(50)  NOT NULL DEFAULT 'queued'
                   CHECK (status IN ('queued', 'processing', 'indexed', 'error')),
     error_reason  TEXT,
-    created_at    TIMESTAMP    NOT NULL DEFAULT NOW(),
-    updated_at    TIMESTAMP    NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 -- ── Indexing Context — chunks de jobs ───────────────────────────────────────
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS job_chunks (
     content   TEXT         NOT NULL,
     embedding vector(1536),           -- OpenAI text-embedding-3-small (prod)
                                       -- bge-m3:567m gera 1024 dims — ajustar se necessário
-    created_at TIMESTAMP   NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 -- ── Profile Context ───────────────────────────────────────────────────────────
@@ -45,8 +45,8 @@ CREATE TABLE IF NOT EXISTS profiles (
                   CHECK (status IN ('pending', 'indexed', 'updating', 'error')),
     total_chunks  INTEGER,
     error_reason  TEXT,
-    created_at    TIMESTAMP   NOT NULL DEFAULT NOW(),
-    updated_at    TIMESTAMP   NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 -- ── Indexing Context — chunks de profile ──────────────────────────────────────
@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS profile_chunks (
                    CHECK (category IN ('experience', 'skill', 'achievement', 'education')),
     content        TEXT        NOT NULL,
     embedding      vector(1536),
-    created_at     TIMESTAMP   NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 -- ── Matching Context ──────────────────────────────────────────────────────────
@@ -76,7 +76,7 @@ CREATE TABLE IF NOT EXISTS analyses (
                           CHECK (recommendation IN ('prioritize', 'apply', 'do_not_apply')),
     gaps                  JSONB   NOT NULL DEFAULT '[]'::jsonb,
     details               JSONB   NOT NULL DEFAULT '{}'::jsonb,
-    created_at            TIMESTAMP NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 -- ── Índices relacionais ───────────────────────────────────────────────────────

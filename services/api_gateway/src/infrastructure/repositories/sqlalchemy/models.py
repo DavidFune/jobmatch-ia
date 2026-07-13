@@ -20,8 +20,8 @@ class JobModel(Base):
     original_text = Column(Text, nullable=False)
     status        = Column(String(50), nullable=False, default="queued")
     error_reason  = Column(Text, nullable=True)
-    created_at    = Column(DateTime, nullable=False)
-    updated_at    = Column(DateTime, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
 
 class ProfileModel(Base):
     """
@@ -38,5 +38,5 @@ class ProfileModel(Base):
     status        = Column(String(50), nullable=False, default="pending")
     total_chunks  = Column(Integer, nullable=True)
     error_reason  = Column(Text, nullable=True)
-    created_at    = Column(DateTime, nullable=False)
-    updated_at    = Column(DateTime, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
