@@ -9,7 +9,7 @@ wheels/
 
 # Virtual environments
 .venv
-
+services/api_gateway/.venv
 .env
 
 .vscode

@@ -15,7 +15,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.schemas import (
+from src.api.schemas import (
     CreateJobRequest,
     CreateJobResponse,
     DeleteJobResponse,

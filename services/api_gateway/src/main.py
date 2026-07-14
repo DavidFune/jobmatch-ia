@@ -8,7 +8,7 @@ Responsabilidades:
 """
 
 from __future__ import annotations
-
+from dotenv import load_dotenv
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -17,6 +17,8 @@ from fastapi import FastAPI
 
 from src.api.exception_handlers import register_exception_handlers
 from src.api.routers import jobs, profile
+
+load_dotenv()
 
 logging.basicConfig(
     level=logging.INFO,

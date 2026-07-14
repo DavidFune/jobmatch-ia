@@ -12,7 +12,8 @@ O que este conftest configura:
 """
 
 from __future__ import annotations
-
+from dotenv import load_dotenv
+load_dotenv()
 import json
 import os
 
