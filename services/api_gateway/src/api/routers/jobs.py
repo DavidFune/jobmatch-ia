@@ -24,14 +24,13 @@ from src.api.schemas import (
 )
 from src.application.create_job import CreateJobInput, CreateJobUseCase
 from src.application.delete_job import DeleteJobInput, DeleteJobUseCase
+from src.domain.value_objects.job_status import JobStatus
 from src.application.get_job_status import GetJobStatusUseCase
-from src.domain.job import JobStatus
 from src.infrastructure.repositories.sqlalchemy.database import get_session
 from src.infrastructure.repositories.sqs.sqs_event_publisher import SQSEventPublisher
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_job_repository import SQLAlchemyJobRepository
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
-
 
 # ── Dependency factories ───────────────────────────────────────────────────────
 
@@ -77,10 +76,9 @@ async def create_job(
     summary="Listar vagas",
 )
 async def list_jobs(
-    status: str | None = Query(
+    status: JobStatus | None = Query(
         default=None,
-        description="Filtrar por status: queued, processing, indexed, error. "
-                    "Omitir para retornar todas.",
+        description="Filtrar por status. Omitir para retornar todas.",
     ),
     repository=Depends(get_job_repository),
 ) -> list[JobSummaryResponse]:
@@ -89,16 +87,15 @@ async def list_jobs(
     - Sem ?status → retorna todas
     - Com ?status=indexed → retorna apenas as indexadas (prontas para análise)
     """
-    if status and status == JobStatus.INDEXED.value:
+    if status == JobStatus.INDEXED:
         jobs = await repository.find_indexed()
-    elif status:
-        # Filtro genérico por status — carrega todas e filtra em memória
-        # Dataset pequeno (vagas do usuário) — sem impacto de performance
+    elif status is not None:
+        # Filtro genérico — dataset pequeno, sem impacto de performance
         all_jobs = await repository.find_all()
-        jobs = [j for j in all_jobs if j.status.value == status]
+        jobs = [j for j in all_jobs if j.status == status]
     else:
         jobs = await repository.find_all()
-
+ 
     return [
         JobSummaryResponse(
             job_id=str(job.id),
