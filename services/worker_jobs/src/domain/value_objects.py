@@ -5,8 +5,10 @@ Value Objects relacionados aoa domínio Chunk
 
 from enum import Enum
 
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
+
+from src.domain.exceptions import InvalidUUIDError
 
 @dataclass(frozen=True)
 class UUID:
@@ -43,10 +45,7 @@ class UUID:
         return self.value == other.value
     def __hash__(self) -> int:
         return hash((self.__class__, self.value))
-    
-class InvalidUUIDError(Exception):
-    """Levantada quando um JobId é construído com valor inválido."""
-    
+
 class ChunkType(str, Enum):
     """
     Value Object — classificação semântica de um trecho da vaga.
