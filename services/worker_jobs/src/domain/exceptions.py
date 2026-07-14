@@ -12,3 +12,10 @@ class JobChunkError(Exception):
 
 class EmptyChunkContentError(JobChunkError):
     """Levantada quando o conteúdo do chunk é vazio."""
+
+class EmbeddingError(Exception):
+    """
+    Levantada quando a geração de embeddings falha.
+    Capturada pelo use case para marcar a Job como error
+    e relançada para acionar o retry via visibility timeout do SQS.
+    """
