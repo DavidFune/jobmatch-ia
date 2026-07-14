@@ -143,10 +143,10 @@ def test_job_chunk_id_from_string_invalid():
 def test_chunker_classifies_responsibilities(job_id, chunker):
     """Seção com header 'Responsabilidades' deve gerar chunks RESPONSIBILITY."""
     text = """
-Responsabilidades
-Desenvolver APIs REST com FastAPI
-Realizar code reviews no time
-"""
+    Responsabilidades
+    Desenvolver APIs REST com FastAPI
+    Realizar code reviews no time
+    """
     chunks = chunker.chunk(job_id, text)
 
     assert len(chunks) > 0
@@ -156,10 +156,10 @@ Realizar code reviews no time
 def test_chunker_classifies_requirements(job_id, chunker):
     """Seção com header 'Requisitos' deve gerar chunks REQUIREMENT."""
     text = """
-Requisitos
-Python avançado com foco em APIs e backend
-Experiência com AWS Lambda e SQS
-"""
+    Requisitos
+    Python avançado com foco em APIs e backend
+    Experiência com AWS Lambda e SQS
+    """
     chunks = chunker.chunk(job_id, text)
 
     assert len(chunks) > 0
@@ -169,10 +169,10 @@ Experiência com AWS Lambda e SQS
 def test_chunker_classifies_differentials(job_id, chunker):
     """Seção com header 'Diferenciais' deve gerar chunks DIFFERENTIAL."""
     text = """
-Diferenciais
-Experiência com Terraform ou CDK
-Conhecimento em Apache Iceberg
-"""
+    Diferenciais
+    Experiência com Terraform ou CDK
+    Conhecimento em Apache Iceberg
+    """
     chunks = chunker.chunk(job_id, text)
 
     assert len(chunks) > 0
@@ -194,18 +194,18 @@ def test_chunker_fallback_to_requirement_without_header(job_id, chunker):
 def test_chunker_handles_multiple_sections(job_id, chunker):
     """Texto com múltiplas seções deve gerar chunks com tipos distintos."""
     text = """
-Responsabilidades
-Desenvolver e manter APIs REST escaláveis
-Participar de decisões de arquitetura do time
+    Responsabilidades
+    Desenvolver e manter APIs REST escaláveis
+    Participar de decisões de arquitetura do time
 
-Requisitos
-Python avançado com foco em backend
-Experiência com AWS e microsserviços
+    Requisitos
+    Python avançado com foco em backend
+    Experiência com AWS e microsserviços
 
-Diferenciais
-Conhecimento em LangChain ou LangGraph
-Experiência com PGVector ou Pinecone
-"""
+    Diferenciais
+    Conhecimento em LangChain ou LangGraph
+    Experiência com PGVector ou Pinecone
+    """
     chunks = chunker.chunk(job_id, text)
 
     types = {c.chunk_type for c in chunks}
@@ -217,16 +217,17 @@ Experiência com PGVector ou Pinecone
 
 def test_chunker_all_chunks_reference_same_job_id(job_id, chunker):
     """Todos os chunks devem referenciar o mesmo job_id."""
+    
     text = """
-Responsabilidades
-Desenvolver APIs
+    Responsabilidades
+    Desenvolver APIs
 
-Requisitos
-Python avançado
+    Requisitos
+    Python avançado
 
-Diferenciais
-Terraform
-"""
+    Diferenciais
+    Terraform
+    """
     chunks = chunker.chunk(job_id, text)
 
     assert all(c.job_id == job_id for c in chunks)
@@ -235,9 +236,9 @@ Terraform
 def test_chunker_all_chunks_have_no_embedding(job_id, chunker):
     """Chunks gerados pelo chunker não devem ter embedding — só o EmbeddingPort preenche."""
     text = """
-Requisitos
-Python avançado com foco em backend e APIs
-"""
+    Requisitos
+    Python avançado com foco em backend e APIs
+    """
     chunks = chunker.chunk(job_id, text)
 
     assert all(c.embedding is None for c in chunks)
@@ -248,10 +249,10 @@ Python avançado com foco em backend e APIs
 def test_chunker_discards_very_short_lines(job_id, chunker):
     """Linhas muito curtas (< MIN_CONTENT_LENGTH) devem ser descartadas."""
     text = """
-Requisitos
-OK
-Python avançado com foco em APIs e backend e cloud AWS
-"""
+    Requisitos
+    OK
+    Python avançado com foco em APIs e backend e cloud AWS
+    """
     chunks = chunker.chunk(job_id, text)
 
     # "OK" tem menos de 10 caracteres — não deve virar chunk isolado
@@ -278,26 +279,27 @@ def test_chunker_real_job_posting(job_id, chunker):
     Teste com texto real de vaga brasileira.
     Valida que o chunker classifica corretamente os três tipos.
     """
+    
     text = """
-Sobre a Vaga
-Estamos buscando um Engenheiro Backend Sênior para integrar nosso time.
+    Sobre a Vaga
+    Estamos buscando um Engenheiro Backend Sênior para integrar nosso time.
 
-Principais Responsabilidades
-Desenvolver e manter APIs REST escaláveis utilizando Python e FastAPI
-Projetar e implementar arquiteturas de microsserviços na AWS
-Realizar code reviews e mentoria de desenvolvedores juniores
+    Principais Responsabilidades
+    Desenvolver e manter APIs REST escaláveis utilizando Python e FastAPI
+    Projetar e implementar arquiteturas de microsserviços na AWS
+    Realizar code reviews e mentoria de desenvolvedores juniores
 
-Requisitos Técnicos
-Python avançado com foco em APIs e backend
-Experiência com AWS Lambda, SQS, SNS e API Gateway
-Conhecimento sólido em SQL e bancos relacionais
-Experiência com Docker e Kubernetes
+    Requisitos Técnicos
+    Python avançado com foco em APIs e backend
+    Experiência com AWS Lambda, SQS, SNS e API Gateway
+    Conhecimento sólido em SQL e bancos relacionais
+    Experiência com Docker e Kubernetes
 
-Diferenciais
-Experiência com ferramentas de IaC como AWS SAM, CDK ou Terraform
-Conhecimento em observabilidade com Datadog ou CloudWatch
-Familiaridade com LangChain ou LangGraph para agentes de IA
-"""
+    Diferenciais
+    Experiência com ferramentas de IaC como AWS SAM, CDK ou Terraform
+    Conhecimento em observabilidade com Datadog ou CloudWatch
+    Familiaridade com LangChain ou LangGraph para agentes de IA
+    """
     chunks = chunker.chunk(job_id, text)
 
     assert len(chunks) > 0
