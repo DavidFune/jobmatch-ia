@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from domain.chunk import JobChunk
+from src.domain.chunk import JobChunk
 
 
 class EmbeddingPort(ABC):

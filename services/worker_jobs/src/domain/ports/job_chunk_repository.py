@@ -14,7 +14,7 @@ from __future__ import annotations
 import uuid
 from abc import ABC, abstractmethod
 
-from domain.chunk import JobChunk
+from src.domain.chunk import JobChunk
 
 
 class JobChunkRepository(ABC):
