@@ -14,8 +14,8 @@ Cenários cobertos:
 from __future__ import annotations
 
 import pytest
-from datetime import datetime, timezone
 
+from src.domain.clock import utc_now
 from src.application.process_job import (
     JobNotFoundError,
     ProcessJobUseCase,
@@ -37,7 +37,7 @@ def make_job(status: JobStatus = JobStatus.QUEUED) -> Job:
         original_text="Texto da vaga para testes",
         status=status,
         error_reason=None,
-        updated_at=datetime.now(timezone.utc),
+        updated_at=utc_now(),
     )
 
 

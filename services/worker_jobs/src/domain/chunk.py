@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
+from src.domain.clock import utc_now
 from src.domain.value_objects import ChunkType, UUID
 from src.domain.exceptions import EmptyChunkContentError, JobChunkError
 
@@ -71,7 +72,7 @@ class JobChunk:
             chunk_type=chunk_type,
             content=content.strip(),
             embedding=None,
-            created_at=cls.__timezone_utc(),
+            created_at=utc_now,
         )
 
     def set_embedding(self, vector: list[float]) -> None:
@@ -88,7 +89,3 @@ class JobChunk:
     def has_embedding(self) -> bool:
         """Predicado — chunk está pronto para ser persistido no PGVector."""
         return self.embedding is not None and len(self.embedding) > 0
-    
-    @staticmethod
-    def __timezone_utc() -> datetime:
-        return datetime.now(timezone.utc)

@@ -13,12 +13,12 @@ Nota sobre o ORM model:
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.worker_jobs.src.domain.value_objects import UUID
+from src.domain.clock import utc_now
+from src.domain.value_objects import UUID
 from src.domain.job import Job, JobStatus
 from src.infrastructure.repositories.sqlalchemy.models import JobModel
 
@@ -37,7 +37,7 @@ class SQLAlchemyJobRepository:
             original_text=model.original_text,
             status=JobStatus(model.status),
             error_reason=model.error_reason,
-            updated_at=datetime.now(timezone.utc),  # não usamos o valor do banco — só para satisfazer o dataclass
+            updated_at=utc_now(),  # não usamos o valor do banco — só para satisfazer o dataclass
         )
 
     @staticmethod
