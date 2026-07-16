@@ -12,10 +12,11 @@ Decisão de design:
 
 from __future__ import annotations
 
-import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from enum import Enum
+from src.domain.value_objects import UUID
+from src.domain.clock import utc_now
 
 
 class JobStatus(str, Enum):
@@ -52,7 +53,7 @@ class Job:
     Carregada do banco pelo JobRepository antes do pipeline de indexação.
     """
 
-    id:            uuid.UUID
+    id:            UUID
     original_text: str
     status:        JobStatus
     error_reason:  str | None
@@ -79,8 +80,4 @@ class Job:
                 f"Transição inválida: {self.status.value} → {next_status.value}"
             )
         self.status     = next_status
-        self.updated_at = self.__timezone_utc()
-    
-    @staticmethod
-    def __timezone_utc() -> datetime:
-        return datetime.now(timezone.utc)
+        self.updated_at = utc_now()

@@ -19,3 +19,6 @@ class EmbeddingError(Exception):
     Capturada pelo use case para marcar a Job como error
     e relançada para acionar o retry via visibility timeout do SQS.
     """
+
+class UnknownEventError(Exception):
+    """Levantada quando o tipo do evento não é reconhecido por este worker."""
