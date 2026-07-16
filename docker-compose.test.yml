@@ -39,18 +39,28 @@ services:
       start_period: 10s
 
   localstack-test:
-    image: localstack/localstack:3.8.1
+    image: localstack/localstack:latest
     container_name: jobmatch-localstack-test
     environment:
       SERVICES: sqs,s3,ssm
       DEFAULT_REGION: us-east-1
-      DISABLE_EVENTS: 1
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN}
     volumes:
-      - ./infra/localstack/init-aws-test.sh:/etc/localstack/init/ready.d/init-aws.sh
+      # Monta o script em diretório temporário — o entrypoint copia com chmod
+      - ./infra/localstack/init-aws-test.sh:/tmp/init-aws.sh
       - localstack-data-test:/var/lib/localstack
       - /var/run/docker.sock:/var/run/docker.sock
+    # Copia o script para o diretório correto com permissão de execução
+    # antes de iniciar o LocalStack
+    entrypoint: >
+      sh -c "
+        mkdir -p /etc/localstack/init/ready.d &&
+        cp /tmp/init-aws.sh /etc/localstack/init/ready.d/init-aws.sh &&
+        chmod +x /etc/localstack/init/ready.d/init-aws.sh &&
+        exec docker-entrypoint.sh
+      "
     ports:
-      - "4567:4566"   # porta diferente — dev e test rodam simultaneamente
+      - "4567:4566"
     healthcheck:
       test: ["CMD-SHELL", "awslocal sqs list-queues || exit 1"]
       interval: 10s
@@ -59,104 +69,26 @@ services:
       start_period: 20s
 
   ollama-test:
-    # Reutiliza o mesmo volume do dev — modelos já baixados, sem redownload
     image: ollama/ollama:latest
     container_name: jobmatch-ollama-test
     volumes:
-      - ollama-data:/root/.ollama   # mesmo volume do dev
+      - ollama-data:/root/.ollama
     ports:
-      - "11435:11434"   # porta diferente
-    entrypoint: ["ollama", "serve"]
+      - "11434:11434"
+    # Puxa os modelos necessários na inicialização se ainda não existirem.
+    # Caso já tem os modelos instalados localmente, o volume ollama-data
+    # os reutiliza sem baixar novamente.
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 5 && ollama pull bge-m3:567m && ollama pull gemma3:4b && wait"]
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:11434/api/tags || exit 1"]
       interval: 15s
       timeout: 10s
       retries: 10
-      start_period: 20s
-
-  # ── Serviços da aplicação — apontando para infra de teste ─────────────────
-
-  api-gateway:
-    container_name: jobmatch-api-gateway-test
-    ports:
-      - "8010:8000"   # porta diferente — dev e test rodam simultaneamente
-    depends_on:
-      postgres-test:
-        condition: service_healthy
-      localstack-test:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql+asyncpg://jobmatch:jobmatch@postgres-test:5432/jobmatch_test
-      SQS_ENDPOINT: http://localstack-test:4566
-      SQS_QUEUE_JOBS: queue-jobs-test
-      SQS_QUEUE_PROFILE: queue-profile-test
-      AWS_ACCESS_KEY_ID: test
-      AWS_SECRET_ACCESS_KEY: test
-      AWS_DEFAULT_REGION: us-east-1
-      ENVIRONMENT: test
-
-  worker-jobs:
-    container_name: jobmatch-worker-jobs-test
-    depends_on:
-      postgres-test:
-        condition: service_healthy
-      localstack-test:
-        condition: service_healthy
-      ollama-test:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql://jobmatch:jobmatch@postgres-test:5432/jobmatch_test
-      SQS_ENDPOINT: http://localstack-test:4566
-      QUEUE_NAME: queue-jobs-test
-      AWS_ACCESS_KEY_ID: test
-      AWS_SECRET_ACCESS_KEY: test
-      AWS_DEFAULT_REGION: us-east-1
-      OLLAMA_URL: http://ollama-test:11434
-      EMBEDDING_MODEL: bge-m3:567m
-      ENVIRONMENT: test
-
-  worker-profile:
-    container_name: jobmatch-worker-profile-test
-    depends_on:
-      postgres-test:
-        condition: service_healthy
-      localstack-test:
-        condition: service_healthy
-      ollama-test:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql://jobmatch:jobmatch@postgres-test:5432/jobmatch_test
-      SQS_ENDPOINT: http://localstack-test:4566
-      QUEUE_NAME: queue-profile-test
-      AWS_ACCESS_KEY_ID: test
-      AWS_SECRET_ACCESS_KEY: test
-      AWS_DEFAULT_REGION: us-east-1
-      OLLAMA_URL: http://ollama-test:11434
-      EMBEDDING_MODEL: bge-m3:567m
-      ENVIRONMENT: test
-
-  agent-service:
-    container_name: jobmatch-agent-service-test
-    ports:
-      - "8011:8001"   # porta diferente
-    depends_on:
-      postgres-test:
-        condition: service_healthy
-      ollama-test:
-        condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql+asyncpg://jobmatch:jobmatch@postgres-test:5432/jobmatch_test
-      OLLAMA_URL: http://ollama-test:11434
-      OPENAI_API_KEY: ""
-      LLM_MODEL: gemma3:4b
-      ENVIRONMENT: test
-
-  # Gradio não sobe em ambiente de teste — testes E2E chamam a API diretamente
-
-# ── Volumes isolados de teste ─────────────────────────────────────────────────
+      start_period: 30s
 
 volumes:
   pgdata-test:
   localstack-data-test:
   ollama-data:   # compartilhado com dev — modelos reutilizados
-    external: true   # deve existir antes (criado pelo dev compose)
+
+  
