@@ -11,11 +11,9 @@ evita N roundtrips ao banco para datasets de chunks típicos (5-30 por vaga).
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.domain.clock import utc_now
 from src.domain.chunk import JobChunk
 from src.domain.value_objects import UUID
 from src.infrastructure.repositories.sqlalchemy.models import JobChunkModel
@@ -42,7 +40,7 @@ class PGVectorJobChunkRepository:
             chunk_type=chunk.chunk_type.value,
             content=chunk.content,
             embedding=chunk.embedding,
-            created_at=utc_now().isoformat(),
+            created_at=chunk.created_at.isoformat(),
         )
 
     async def save_batch(self, chunks: list[JobChunk]) -> None:
