@@ -54,8 +54,8 @@ def get_engine(url: str | None = None):
         Evita erros silenciosos após o banco reiniciar ou a
         conexão cair por timeout.
     """
-    database_url = url or _get_database_url()
     environment  = os.getenv("ENVIRONMENT", "dev")
+    database_url = url or _get_database_url()
 
     kwargs = {
         "pool_pre_ping": True,
@@ -65,6 +65,7 @@ def get_engine(url: str | None = None):
     # NullPool para testes — sem pool, sem estado compartilhado entre testes
     if environment == "test":
         kwargs["poolclass"] = NullPool
+        database_url = os.getenv("TEST_DATABASE_URL")
 
     return create_async_engine(database_url, **kwargs)
 

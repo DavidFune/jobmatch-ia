@@ -17,7 +17,6 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.domain.clock import parse_utc
 from src.domain.value_objects import UUID
 from src.domain.job import Job, JobStatus
 from src.infrastructure.repositories.sqlalchemy.models import JobModel
@@ -33,11 +32,11 @@ class SQLAlchemyJobRepository:
     @staticmethod
     def _to_domain(model: JobModel) -> Job:
         return Job(
-            id=model.id,
+            id=UUID.from_string(str(model.id)),
             original_text=model.original_text,
             status=JobStatus(model.status),
             error_reason=model.error_reason,
-            updated_at=parse_utc(model.updated_at),  # não usamos o valor do banco — só para satisfazer o dataclass
+            updated_at=model.updated_at,
         )
 
     @staticmethod
@@ -47,7 +46,7 @@ class SQLAlchemyJobRepository:
             original_text=job.original_text,
             status=job.status.value,
             error_reason=job.error_reason,
-            updated_at=job.updated_at.isoformat(),
+            updated_at=job.updated_at,
         )
 
     async def find_by_id(self, job_id: UUID) -> Job | None:
@@ -66,5 +65,5 @@ class SQLAlchemyJobRepository:
         if model:
             model.status       = job.status.value
             model.error_reason = job.error_reason
-            model.updated_at   = job.updated_at.isoformat()
+            model.updated_at   = job.updated_at
             await self._session.commit()

@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS job_chunks (
     chunk_type VARCHAR(50) NOT NULL
                CHECK (chunk_type IN ('requirement', 'differential', 'responsibility')),
     content   TEXT         NOT NULL,
-    embedding vector(1536),           -- OpenAI text-embedding-3-small (prod)
+    embedding vector(1024),           -- OpenAI text-embedding-3-small (prod)
                                       -- bge-m3:567m gera 1024 dims — ajustar se necessário
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS profile_chunks (
     category       VARCHAR(50) NOT NULL
                    CHECK (category IN ('experience', 'skill', 'achievement', 'education')),
     content        TEXT        NOT NULL,
-    embedding      vector(1536),
+    embedding      vector(1024),
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 

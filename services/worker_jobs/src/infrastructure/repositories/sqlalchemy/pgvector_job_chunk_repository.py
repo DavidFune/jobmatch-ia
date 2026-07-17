@@ -36,11 +36,11 @@ class PGVectorJobChunkRepository:
             )
         return JobChunkModel(
             id=chunk.id.value,
-            job_id=chunk.job_id,
+            job_id=chunk.job_id.value,
             chunk_type=chunk.chunk_type.value,
             content=chunk.content,
             embedding=chunk.embedding,
-            created_at=chunk.created_at.isoformat(),
+            created_at=chunk.created_at,
         )
 
     async def save_batch(self, chunks: list[JobChunk]) -> None:

@@ -13,7 +13,6 @@ Decisões de domínio:
 
 from __future__ import annotations
 
-import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from src.domain.clock import utc_now
@@ -44,7 +43,7 @@ class JobChunk:
     """
 
     id:         JobChunkId
-    job_id:     uuid.UUID
+    job_id:     UUID
     chunk_type: ChunkType
     content:    str
     embedding:  list[float] | None
@@ -53,7 +52,7 @@ class JobChunk:
     @classmethod
     def create(
         cls,
-        job_id: uuid.UUID,
+        job_id: UUID,
         chunk_type: ChunkType,
         content: str,
     ) -> JobChunk:
@@ -72,7 +71,7 @@ class JobChunk:
             chunk_type=chunk_type,
             content=content.strip(),
             embedding=None,
-            created_at=utc_now,
+            created_at=utc_now(),
         )
 
     def set_embedding(self, vector: list[float]) -> None:

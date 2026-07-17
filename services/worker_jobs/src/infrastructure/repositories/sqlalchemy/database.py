@@ -65,6 +65,7 @@ def get_engine(url: str | None = None):
     # NullPool para testes — sem pool, sem estado compartilhado entre testes
     if environment == "test":
         kwargs["poolclass"] = NullPool
+        database_url = os.getenv("TEST_DATABASE_URL")
 
     return create_async_engine(database_url, **kwargs)
 

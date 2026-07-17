@@ -33,11 +33,11 @@ class OllamaEmbeddingAdapter(EmbeddingPort):
         base_url: str | None = None,
         model: str | None = None,
     ) -> None:
-        self._model = model or os.getenv("EMBEDDING_MODEL", "bge-m3:567m")
+        self._model = model or os.getenv("LOCAL_EMBEDDING_MODEL")
 
         self._embeddings = OllamaEmbeddings(
             model=self._model,
-            base_url=base_url or os.getenv("OLLAMA_URL", "http://ollama:11434"),
+            base_url=base_url or os.getenv("OLLAMA_URL"),
         )
 
     async def embed_batch(self, chunks: list[JobChunk]) -> list[JobChunk]:

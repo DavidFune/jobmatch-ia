@@ -1,5 +1,5 @@
 
-from sqlalchemy import Column, String, Text
+from sqlalchemy import Column, String, Text, DateTime
 from sqlalchemy.dialects.postgresql import UUID
 from pgvector.sqlalchemy import Vector
 
@@ -16,7 +16,7 @@ class JobModel(Base):
     original_text = Column(Text, nullable=False)
     status        = Column(String(50), nullable=False)
     error_reason  = Column(Text, nullable=True)
-    updated_at    = Column(String, nullable=False)  # lido como string, convertido no mapeamento
+    updated_at = Column(DateTime(timezone=True), nullable=False)
     
 class JobChunkModel(Base):
     """
@@ -29,4 +29,4 @@ class JobChunkModel(Base):
     chunk_type = Column(String(50), nullable=False)
     content    = Column(Text, nullable=False)
     embedding  = Column(Vector(1024) if Vector else Text, nullable=True)
-    created_at = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False)
