@@ -76,7 +76,9 @@ def sqs_client():
 
 @pytest.fixture(scope="session")
 def queue_url(sqs_client) -> str:
-    return sqs_client.get_queue_url(QueueName=TEST_QUEUE_JOBS)["QueueUrl"]
+    queue_jobs_url= "http://sqs.us-east-1.localhost.localstack.cloud:4567/000000000000/queue-jobs-test"
+    # sqs_client.get_queue_url(QueueName=TEST_QUEUE_JOBS)["QueueUrl"]
+    return queue_jobs_url
 
 
 @pytest.fixture(autouse=True)
@@ -102,7 +104,7 @@ def publish_job_created(sqs_client, queue_url, job_id: UUID, original_text: str)
         "event_id": str(UUID.new()),
         "occurred_at": datetime.now(timezone.utc).isoformat(),
         "payload": {
-            "job_id":        str(job_id),
+            "job_id":        str(job_id.value),
             "company":       "Empresa Teste",
             "title":         "Engenheiro Backend",
             "original_text": original_text,
@@ -118,10 +120,10 @@ def publish_job_deleted(sqs_client, queue_url, job_id: UUID) -> None:
     """Publica um evento JobDeleted na fila de teste."""
     event = {
         "type": "JobDeleted",
-        "event_id": str(UUID.new()),
+        "event_id": str(UUID.new().value),
         "occurred_at": datetime.now(timezone.utc).isoformat(),
         "payload": {
-            "job_id": str(job_id),
+            "job_id": str(job_id.value),
         },
     }
     sqs_client.send_message(
@@ -138,7 +140,7 @@ async def insert_job(db_session, job_id: UUID) -> None:
         INSERT INTO jobs (id, company, title, original_text, status, created_at, updated_at)
         VALUES ('{job_id.value}', 'Empresa Teste', 'Cargo Teste', 'Texto da vaga', 'queued', NOW(), NOW())
         ON CONFLICT (id) DO NOTHING
-    """), {"id": str(job_id)})
+    """), {"id": str(job_id.value)})
     await db_session.commit()
 
 JOB_TEXT = """

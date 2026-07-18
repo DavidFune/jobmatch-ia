@@ -61,7 +61,7 @@ class SQLAlchemyJobRepository:
         Atualiza apenas status, error_reason e updated_at.
         O worker nunca altera company, title ou original_text.
         """
-        model = await self._session.get(JobModel, job.id)
+        model = await self._session.get(JobModel, job.id.value)
         if model:
             model.status       = job.status.value
             model.error_reason = job.error_reason
