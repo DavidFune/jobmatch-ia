@@ -29,6 +29,7 @@ from src.application.get_job_status import GetJobStatusUseCase
 from src.infrastructure.repositories.sqlalchemy.database import get_session
 from src.infrastructure.repositories.sqs.sqs_event_publisher import SQSEventPublisher
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_job_repository import SQLAlchemyJobRepository
+from src.api.routers.halpers import decoder_text
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -62,10 +63,13 @@ async def create_job(
     Use GET /jobs/{job_id}/status para acompanhar o progresso.
     """
     use_case = CreateJobUseCase(repository, publisher)
+    
+    original_text = decoder_text(body.original_text)
+    
     output   = await use_case.execute(CreateJobInput(
         company=body.company,
         title=body.title,
-        original_text=body.original_text,
+        original_text=original_text,
     ))
     return CreateJobResponse(job_id=output.job_id, status=output.status)
 
