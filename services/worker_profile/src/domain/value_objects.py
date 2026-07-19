@@ -1,3 +1,7 @@
+"""
+Value Objects do domínio do worker_profile.
+"""
+
 import uuid
 from enum import Enum
 from dataclasses import dataclass

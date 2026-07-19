@@ -15,3 +15,9 @@ class ProfileChunkError(Exception):
 
 class EmptyChunkContentError(ProfileChunkError):
     """Levantada quando o conteúdo do chunk é vazio."""
+
+class EmbeddingError(Exception):
+    """Levantada quando a geração de embeddings falha."""
+
+class UnknownEventError(Exception):
+    """Evento não reconhecido por este worker."""
