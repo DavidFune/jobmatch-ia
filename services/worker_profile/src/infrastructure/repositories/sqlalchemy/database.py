@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.pool import NullPool
+from sqlalchemy.orm import DeclarativeBase
 
 
 def _get_database_url() -> str:
@@ -100,6 +101,14 @@ def _get_or_create_session_factory() -> async_sessionmaker[AsyncSession]:
         _session_factory = get_session_factory()
     return _session_factory
 
+# ── Base declarativa ──────────────────────────────────────────────────────────
+
+class Base(DeclarativeBase):
+    """
+    Base para todos os ORM models.
+    Importada pelos models para registro no metadata.
+    """
+    pass
 
 # ── Dependency do Worker ────────────────────────────────────────────────────────
 

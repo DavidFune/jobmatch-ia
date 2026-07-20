@@ -39,7 +39,7 @@ class PGVectorProfileChunkRepository:
             )
         return ProfileChunkModel(
             id=chunk.id.value,
-            profile_id=chunk.profile_id,
+            profile_id=chunk.profile_id.value,
             category=chunk.category.value,
             content=chunk.content,
             embedding=chunk.embedding,
@@ -65,7 +65,7 @@ class PGVectorProfileChunkRepository:
         """
         await self._session.execute(
             delete(ProfileChunkModel).where(
-                ProfileChunkModel.profile_id == profile_id
+                ProfileChunkModel.profile_id == profile_id.value
             )
         )
         await self._session.commit()

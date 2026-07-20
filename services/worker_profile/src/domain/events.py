@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from src.domain.clock import utc_now
+from src.domain.clock import utc_now, parse_utc
 from src.domain.value_objects import UUID
 from src.domain.exceptions import UnknownEventError
 
@@ -71,7 +71,7 @@ def deserialize_event(data: dict) -> ProfileUpdated:
         profile_id=UUID(payload["profile_id"]),
         profile_text=payload["profile_text"],
         event_id=UUID(data["event_id"]),
-        occurred_at=datetime.fromisoformat(data["occurred_at"]),
+        occurred_at=parse_utc(data["occurred_at"]),
     )
 
 
