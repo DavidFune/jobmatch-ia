@@ -115,7 +115,7 @@ def publish_profile_updated(
     event = {
         "type":        "ProfileUpdated",
         "event_id":    str(UUID.new().value),
-        "occurred_at": utc_now(),
+        "occurred_at": utc_now().isoformat(),
         "payload": {
             "profile_id":   str(profile_id.value),
             "profile_text": profile_text,

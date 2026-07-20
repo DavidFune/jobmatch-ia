@@ -43,7 +43,7 @@ class PGVectorProfileChunkRepository:
             category=chunk.category.value,
             content=chunk.content,
             embedding=chunk.embedding,
-            created_at=utc_now().isoformat(),
+            created_at=utc_now(),
         )
 
     async def save_batch(self, chunks: list[ProfileChunk]) -> None:

@@ -7,7 +7,7 @@ Responsabilidade:
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy import Column, String, Text
+from sqlalchemy import Column, String, Text, DateTime
 
 from src.infrastructure.repositories.sqlalchemy.database import Base
 
@@ -20,4 +20,4 @@ class ProfileChunkModel(Base):
     category   = Column(String(50), nullable=False)
     content    = Column(Text, nullable=False)
     embedding  = Column(Vector(1024) if Vector else Text, nullable=True)
-    created_at = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False)
