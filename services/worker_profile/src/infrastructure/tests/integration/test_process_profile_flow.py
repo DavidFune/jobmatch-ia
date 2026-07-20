@@ -37,6 +37,7 @@ from src.infrastructure.tests.integration.conftest import (
     TEST_SQS_ENDPOINT,
     TEST_QUEUE_PROFILE,
     publish_profile_updated,
+    insert_profile
 )
 
 
@@ -92,6 +93,7 @@ async def test_consumer_indexes_profile_and_persists_chunks(
     3. Chunks com embeddings reais persistidos no PGVector
     """
     profile_id = UUID.new()
+    await insert_profile(db_session, profile_id)
     publish_profile_updated(sqs_client, queue_url, profile_id, PROFILE_TEXT)
 
     await consumer._poll()
@@ -112,6 +114,7 @@ async def test_consumer_chunks_have_correct_dimension(
 ):
     """Embeddings persistidos devem ter 1024 dimensões (bge-m3:567m)."""
     profile_id = UUID.new()
+    await insert_profile(db_session, profile_id)
     publish_profile_updated(sqs_client, queue_url, profile_id, PROFILE_TEXT)
 
     await consumer._poll()
@@ -127,7 +130,7 @@ async def test_consumer_chunks_have_correct_dimension(
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_consumer_publishes_profile_indexed_event(
-    consumer, sqs_client, queue_url
+    consumer, db_session, sqs_client, queue_url
 ):
     """
     Após indexação, ProfileIndexed deve ser publicado na fila.
@@ -135,6 +138,7 @@ async def test_consumer_publishes_profile_indexed_event(
     """
     import json
     profile_id = UUID.new()
+    await insert_profile(db_session, profile_id)
     publish_profile_updated(sqs_client, queue_url, profile_id, PROFILE_TEXT)
 
     await consumer._poll()
@@ -157,10 +161,11 @@ async def test_consumer_publishes_profile_indexed_event(
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_consumer_message_deleted_after_success(
-    consumer, sqs_client, queue_url
+    consumer, db_session, sqs_client, queue_url
 ):
     """Mensagem ProfileUpdated deve ser deletada da fila após processamento."""
     profile_id = UUID.new()
+    await insert_profile(db_session, profile_id)
     publish_profile_updated(sqs_client, queue_url, profile_id, PROFILE_TEXT)
 
     await consumer._poll()
@@ -191,6 +196,7 @@ async def test_always_fresh_replaces_chunks_on_reindex(
     profile_id = UUID.new()
 
     # Primeira indexação
+    await insert_profile(db_session, profile_id)
     publish_profile_updated(sqs_client, queue_url, profile_id, PROFILE_TEXT)
     await consumer._poll()
     sqs_client.purge_queue(QueueUrl=queue_url)
@@ -203,6 +209,7 @@ async def test_always_fresh_replaces_chunks_on_reindex(
 
     # Segunda indexação com texto diferente
     novo_texto = "Habilidades\nPython avançado com FastAPI e arquitetura de microsserviços na AWS"
+    await insert_profile(db_session, profile_id)
     publish_profile_updated(sqs_client, queue_url, profile_id, novo_texto)
 
     # Expira cache da sessão para ver dados frescos
@@ -234,12 +241,12 @@ async def test_always_fresh_does_not_accumulate_chunks(
     Múltiplas re-indexações não devem acumular chunks no PGVector.
     """
     profile_id = UUID.new()
-
+    await insert_profile(db_session, profile_id)
+    
     for _ in range(3):
         publish_profile_updated(sqs_client, queue_url, profile_id, PROFILE_TEXT)
         await consumer._poll()
         sqs_client.purge_queue(QueueUrl=queue_url)
-        await db_session.rollback()
         db_session.expire_all()
 
     result = await db_session.execute(
@@ -248,18 +255,21 @@ async def test_always_fresh_does_not_accumulate_chunks(
     chunks = result.scalars().all()
 
     # Deve ter o mesmo número de chunks que uma única indexação
+    await insert_profile(db_session, profile_id)
     publish_profile_updated(sqs_client, queue_url, UUID.new(), PROFILE_TEXT)
     reference_consumer = consumer
     await reference_consumer._poll()
     sqs_client.purge_queue(QueueUrl=queue_url)
 
+    db_session.expire_all()
+
     # Conta chunks de uma indexação limpa de outro profile
     new_profile_id = UUID.new()
+    await insert_profile(db_session, new_profile_id)
     publish_profile_updated(sqs_client, queue_url, new_profile_id, PROFILE_TEXT)
     await consumer._poll()
     sqs_client.purge_queue(QueueUrl=queue_url)
 
-    await db_session.rollback()
     db_session.expire_all()
 
     result_ref = await db_session.execute(

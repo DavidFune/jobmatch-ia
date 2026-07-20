@@ -60,6 +60,9 @@ async def db_session(session_factory) -> AsyncSession:
         await session.execute(text(
             "TRUNCATE TABLE profile_chunks RESTART IDENTITY CASCADE"
         ))
+        await session.execute(text(
+            "TRUNCATE TABLE profiles RESTART IDENTITY CASCADE"
+        ))
         await session.commit()
 
 
@@ -125,6 +128,18 @@ def publish_profile_updated(
         QueueUrl=queue_url,
         MessageBody=json.dumps(event),
     )
+
+async def insert_profile(db_session, profile_id: UUID) -> None:
+
+    await db_session.execute(text("""
+    INSERT INTO profiles(id, current_text, status, created_at, updated_at)
+    VALUES(:id, :current_text, :status, NOW(), NOW())
+    ON CONFLICT (id) DO NOTHING
+    """), {
+        "id": profile_id.value,
+        "current_text": "Perfil a ser Atualzado",
+        "status": "pending"
+    })
 
 
 PROFILE_TEXT = """
