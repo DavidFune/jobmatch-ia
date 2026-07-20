@@ -21,6 +21,7 @@ import uuid
 
 from src.domain.chunk import ProfileChunk
 from src.domain.value_objects import CategoryType
+from src.domain.value_objects import UUID
 from src.domain.services.profile_keywords import detect_category
 
 class ProfileChunker:
@@ -66,8 +67,9 @@ class ProfileChunker:
                 continue
 
             detected = detect_category(stripped)
-
-            if detected is not None:
+            is_header = self._is_header(stripped, detected)
+            
+            if is_header:
                 if current_lines:
                     self._flush(chunks, profile_id, current_category, current_lines)
                     current_lines = []
@@ -83,7 +85,7 @@ class ProfileChunker:
     def _flush(
         self,
         chunks: list[ProfileChunk],
-        profile_id: uuid.UUID,
+        profile_id: UUID,
         category: CategoryType,
         lines: list[str],
     ) -> None:
@@ -99,3 +101,13 @@ class ProfileChunker:
                 content=content,
             )
         )
+    
+    def _is_header(self, line: str, detected: CategoryType | None) -> bool:
+        """
+        Uma linha é header apenas se:
+        1. Foi detectada uma categoria via keyword
+        2. A linha é curta — títulos têm poucas palavras
+        """
+        if detected is None:
+            return False
+        return len(line.split()) <= 5

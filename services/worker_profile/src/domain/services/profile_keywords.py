@@ -13,6 +13,7 @@ Definição:
 """
 
 from src.domain.value_objects import CategoryType
+import re
 
 _KEYWORDS: dict[CategoryType, list[str]] = {
     CategoryType.EXPERIENCE: [
@@ -61,10 +62,11 @@ def detect_category(line: str) -> CategoryType | None:
     Retorna None se nenhum keyword for encontrado.
     """
     normalized = line.lower().strip().rstrip(":").rstrip(".")
-
+    
     for category, keywords in _KEYWORDS.items():
         for keyword in keywords:
-            if keyword in normalized:
+            # \b garante que "formação" não bate em "informação"
+            if re.search(rf"\b{re.escape(keyword)}\b", normalized):
                 return category
-
+    
     return None
