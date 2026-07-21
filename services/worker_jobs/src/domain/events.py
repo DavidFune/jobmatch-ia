@@ -46,13 +46,13 @@ class JobDeleted:
 class JobIndexed:
     job_id:       UUID
     total_chunks: int
-    event_id:     UUID = field(default_factory=UUID.new())
+    event_id:     UUID = field(default_factory=UUID.new)
     occurred_at:  datetime  = field(default_factory=utc_now)
 
 @dataclass(frozen=True)
 class JobChunksDeleted:
     job_id:      UUID
-    event_id:    UUID = field(default_factory=UUID.new())
+    event_id:    UUID = field(default_factory=UUID.new)
     occurred_at: datetime  = field(default_factory=utc_now)
 
 

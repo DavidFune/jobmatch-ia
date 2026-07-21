@@ -34,7 +34,7 @@ from src.domain.value_objects import UUID
 logger = logging.getLogger(__name__)
 
 
-class ProcessProfileUseCase:
+class ProcessJobUseCase:
     """
     Orquestra o pipeline completo de indexação da vaga.
 
@@ -58,7 +58,7 @@ class ProcessProfileUseCase:
         Executa o pipeline always fresh de indexação da vaga.
 
         Args:
-            job_id:   UUID do Profile — vem do payload do evento ProfileUpdated.
+            job_id:   UUID do Job — vem do payload do evento JobUpdated.
             job_text: texto completo da vaga já decodificado de Base64.
 
         Raises:
@@ -87,7 +87,7 @@ class ProcessProfileUseCase:
             await self._chunk_repository.save_batch(chunks)
             logger.info("Chunks persistidos | job_id=%s", job_id)
 
-            # 4. Publica ProfileIndexed — api-gateway atualiza status do Profile
+            # 4. Publica JobIndexed — api-gateway atualiza status do Job
             await self._event_publisher.publish_job_indexed(
                 JobIndexed(
                     job_id=job_id,

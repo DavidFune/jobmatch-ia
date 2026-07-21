@@ -18,8 +18,7 @@ Decisão de design:
 
 from __future__ import annotations
 
-import uuid
-
+from src.domain.value_objects import UUID
 from src.domain.chunk import JobChunk
 from src.domain.services.job_keywords import detect_chunk_type, ChunkType
 
@@ -44,7 +43,7 @@ class JobChunker:
     # Tamanho mínimo de conteúdo para criar um chunk — evita chunks vazios
     _MIN_CONTENT_LENGTH = 10
 
-    def chunk(self, job_id: uuid.UUID, original_text: str) -> list[JobChunk]:
+    def chunk(self, job_id: UUID, original_text: str) -> list[JobChunk]:
         """
         Divide o texto da vaga em chunks semânticos classificados.
 
@@ -95,7 +94,7 @@ class JobChunker:
     def _flush(
         self,
         chunks: list[JobChunk],
-        job_id: uuid.UUID,
+        job_id: UUID,
         chunk_type: ChunkType,
         lines: list[str],
     ) -> None:
