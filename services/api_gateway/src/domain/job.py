@@ -5,7 +5,7 @@ Aggregate Root: Job
 Decisões de domínio:
 - original_text é imutável após criação — não existe operação de atualização.
   Se o usuário quiser modificar, deleta e cria uma nova Job.
-- Status transita em sequência estrita: queued → processing → indexed | error
+- Status transita em sequência estrita: queued → indexed | error
   Qualquer outra transição é inválida e o domínio rejeita com exceção.
 - Company não é uma Entity independente — é um atributo de Job neste contexto.
 """
@@ -79,14 +79,6 @@ class Job:
     @staticmethod
     def __timezone_utc() -> datetime:
         return datetime.now(timezone.utc)
-    
-    def start_processing(self) -> None:
-        """
-        Transita a Job para PROCESSING.
-        Chamado pelo worker-jobs ao retirar a mensagem da fila SQS.
-        """
-        self.status = self.status.transition_to(JobStatus.PROCESSING)
-        self.updated_at = self.__timezone_utc()
 
     def mark_as_indexed(self) -> None:
         """

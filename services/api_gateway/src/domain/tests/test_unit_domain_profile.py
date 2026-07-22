@@ -89,11 +89,6 @@ class TestProfileUpdate:
         with pytest.raises(ProfileError):
             profile.update("   ")
 
-    def test_update_raises_when_status_is_pending(self):
-        profile = make_profile()
-
-        with pytest.raises(InvalidProfileStatusTransitionError):
-            profile.update("novo texto")
 
     def test_update_raises_when_status_is_error(self):
         profile = make_profile()

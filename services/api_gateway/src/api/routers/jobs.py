@@ -124,7 +124,7 @@ async def get_job_status(
     """
     Retorna o status atual de uma vaga.
     Usado pelo Gradio para polling após o cadastro:
-    queued → processing → indexed | error
+    queued → indexed | error
     """
     use_case = GetJobStatusUseCase(repository)
     output   = await use_case.execute(job_id)

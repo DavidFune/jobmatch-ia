@@ -22,16 +22,16 @@ import os
 import boto3
 from botocore.exceptions import ClientError
 
-from domain.events import (
+from src.domain.events import (
     JobIndexed,
     JobChunksDeleted,
     ProfileIndexed,
     UnknownEventError,
     deserialize_event,
 )
-from application.mark_job_indexed import MarkJobIndexedUseCase
-from application.mark_job_error import MarkJobErrorUseCase
-from application.mark_profile_indexed import MarkProfileIndexedUseCase
+from src.application.mark_job_indexed import MarkJobIndexedUseCase
+from src.application.mark_job_error import MarkJobErrorUseCase
+from src.application.mark_profile_indexed import MarkProfileIndexedUseCase
 
 logger = logging.getLogger(__name__)
 

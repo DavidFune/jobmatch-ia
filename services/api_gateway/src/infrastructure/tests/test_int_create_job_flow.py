@@ -213,15 +213,8 @@ async def test_worker_status_update_reflected_in_get_status(
     status_output = await get_status_use_case.execute(output.job_id)
     assert status_output.status == JobStatus.QUEUED.value
 
-    # Simula worker consumindo a fila e processando
-    job = await job_repository.find_by_id(JobId.from_string(output.job_id))
-    job.start_processing()
-    await job_repository.save(job)
-
-    status_output = await get_status_use_case.execute(output.job_id)
-    assert status_output.status == JobStatus.PROCESSING.value
-
     # Simula worker concluindo a indexação
+    job = await job_repository.find_by_id(JobId.from_string(output.job_id))
     job.mark_as_indexed()
     await job_repository.save(job)
 
@@ -248,7 +241,6 @@ async def test_worker_error_reflected_in_get_status(
 
     # Simula worker falhando
     job = await job_repository.find_by_id(JobId.from_string(output.job_id))
-    job.start_processing()
     job.mark_as_error("Timeout ao conectar no Ollama")
     await job_repository.save(job)
 
@@ -356,7 +348,6 @@ async def test_full_job_lifecycle(
 
     # 2. Simula worker indexando
     job = await job_repository.find_by_id(JobId.from_string(created.job_id))
-    job.start_processing()
     job.mark_as_indexed()
     await job_repository.save(job)
 

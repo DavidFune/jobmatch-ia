@@ -32,7 +32,7 @@ class MarkProfileIndexedUseCase:
         if profile is None:
             logger.warning(
                 "ProfileIndexed recebido para Profile inexistente | profile_id=%s",
-                profile_id,
+                profile_id.__str__(),
             )
             return
         

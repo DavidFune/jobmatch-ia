@@ -22,10 +22,12 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
+from sqlalchemy import text
 
-from src.infrastructure.repositories.sqlalchemy.database import Base
-from src.infrastructure.repositories.sqlalchemy.models import JobModel, ProfileModel
-
+from src.domain.job import JobId
+from src.domain.profile import ProfileId
+from src._common.domain.value_objects import UUID
+from src._common.domain.clock import utc_now
 # ── Configuração do ambiente de teste ─────────────────────────────────────────
 
 # Banco isolado de teste — porta 5433, banco jobmatch_test
@@ -140,3 +142,63 @@ def receive_messages(sqs_client, queue_url: str, max_messages: int = 1) -> list[
     )
     messages = response.get("Messages", [])
     return [json.loads(msg["Body"]) for msg in messages]
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+async def insert_job(db_session, job_id: JobId) -> None:
+    """Insere Job mínima no banco para os testes."""
+    await db_session.execute(text("""
+        INSERT INTO jobs (id, company, title, original_text, status, created_at, updated_at)
+        VALUES (:id, 'Empresa Teste', 'Cargo Teste', 'Texto da vaga', 'queued', NOW(), NOW())
+        ON CONFLICT (id) DO NOTHING
+    """), {"id": job_id.__str__()})
+    await db_session.commit()
+
+
+async def insert_profile(db_session, profile_id: ProfileId) -> None:
+    """Insere Profile mínimo no banco para os testes."""
+    await db_session.execute(text("""
+        INSERT INTO profiles (id, current_text, status, created_at, updated_at)
+        VALUES (:id, 'Texto do perfil', 'queued', NOW(), NOW())
+        ON CONFLICT (id) DO NOTHING
+    """), {"id": profile_id.__str__()})
+    await db_session.commit()
+
+
+def publish_job_indexed(sqs_client, queue_url: str, job_id: JobId, total_chunks: int = 10) -> None:
+    """Publica evento JobIndexed na fila."""
+    event = {
+        "type":        "JobIndexed",
+        "event_id":    str(UUID.new()),
+        "occurred_at": utc_now().isoformat(),
+        "payload": {
+            "job_id":       job_id.__str__(),
+            "total_chunks": total_chunks,
+        },
+    }
+    sqs_client.send_message(QueueUrl=queue_url, MessageBody=json.dumps(event))
+
+
+def publish_job_chunks_deleted(sqs_client, queue_url: str, job_id: JobId) -> None:
+    """Publica evento JobChunksDeleted na fila."""
+    event = {
+        "type":        "JobChunksDeleted",
+        "event_id":    UUID.new().__str__(),
+        "occurred_at": utc_now().isoformat(),
+        "payload": {"job_id": job_id.__str__()},
+    }
+    sqs_client.send_message(QueueUrl=queue_url, MessageBody=json.dumps(event))
+
+
+def publish_profile_indexed(sqs_client, queue_url: str, profile_id: ProfileId, total_chunks: int = 8) -> None:
+    """Publica evento ProfileIndexed na fila."""
+    event = {
+        "type":        "ProfileIndexed",
+        "event_id":    UUID.new().__str__(),
+        "occurred_at": utc_now().isoformat(),
+        "payload": {
+            "profile_id":   profile_id.__str__(),
+            "total_chunks": total_chunks,
+        },
+    }
+    sqs_client.send_message(QueueUrl=queue_url, MessageBody=json.dumps(event))

@@ -82,7 +82,7 @@ async def test_get_job_status_reflects_domain_state_change(
     job = await job_repository.find_by_id(
         __import__("src.domain.job", fromlist=["JobId"]).JobId.from_string(created.job_id)
     )
-    job.start_processing()
+    
     job.mark_as_indexed()
     await job_repository.save(job)
 
@@ -105,7 +105,7 @@ async def test_get_job_status_returns_error_reason(
     )
 
     job = await job_repository.find_by_id(JobId.from_string(created.job_id))
-    job.start_processing()
+    
     job.mark_as_error("Falha ao gerar embeddings")
     await job_repository.save(job)
 

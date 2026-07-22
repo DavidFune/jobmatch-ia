@@ -92,7 +92,7 @@ class SQLAlchemyJobRepository(JobRepository):
         Busca uma Job pelo ID. Retorna None se não encontrada.
         """
         result = await self._session.execute(
-            select(JobModel).where(JobModel.id == job_id.value)
+            select(JobModel).where(JobModel.id == job_id.value.__str__())
         )
         model = result.scalar_one_or_none()
         return self._to_domain(model) if model else None
@@ -126,7 +126,7 @@ class SQLAlchemyJobRepository(JobRepository):
         Chunks associados no PGVector são removidos pelo worker-vagas
         ao consumir o evento JobDeleted — não é responsabilidade desta camada.
         """
-        model = await self._session.get(JobModel, job_id.value)
+        model = await self._session.get(JobModel, job_id.value.__str__())
         if model:
             await self._session.delete(model)
             await self._session.commit()
@@ -137,6 +137,6 @@ class SQLAlchemyJobRepository(JobRepository):
         Mais eficiente que find_by_id quando só precisamos confirmar existência.
         """
         result = await self._session.execute(
-            select(JobModel.id).where(JobModel.id == job_id.value)
+            select(JobModel.id).where(JobModel.id == job_id.value.__str__())
         )
         return result.scalar_one_or_none() is not None

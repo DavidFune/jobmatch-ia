@@ -6,16 +6,15 @@ class JobStatus(str, Enum):
     Value Object — encapsula o ciclo de vida de uma Job.
  
     A transição é unidirecional e estrita:
-        queued → processing → indexed
-                           → error
+        queued → indexed
+                → error
  
     O domínio é responsável por validar a transição — não o banco,
     não o ORM, não a API. A regra vive aqui.
     """
-    QUEUED = "queued"
-    PROCESSING = "processing"
+    QUEUED  = "queued"
     INDEXED = "indexed"
-    ERROR = "error"
+    ERROR   = "error"
     
     def can_transition_to(self, next_status: 'JobStatus') -> bool:
         return next_status in _VALID_TRANSITIONS.get(self, set())
@@ -26,8 +25,7 @@ class JobStatus(str, Enum):
         return next_status
 
 _VALID_TRANSITIONS: dict[JobStatus, set[JobStatus]] = {
-    JobStatus.QUEUED: {JobStatus.PROCESSING},
-    JobStatus.PROCESSING: {JobStatus.INDEXED, JobStatus.ERROR},
-    JobStatus.INDEXED: set(), # estado terminal 
-    JobStatus.ERROR: set(), # statado terminal 
+    JobStatus.QUEUED:   {JobStatus.INDEXED, JobStatus.ERROR},
+    JobStatus.INDEXED:  set(),  # estado terminal
+    JobStatus.ERROR:    set(),  # estado terminal
 }

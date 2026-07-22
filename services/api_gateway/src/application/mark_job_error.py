@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import logging
 
-from domain.job import JobId
-from domain.ports.job_repository import JobRepository
+from src.domain.job import JobId
+from src.domain.ports.job_repository import JobRepository
 
 logger = logging.getLogger(__name__)
 

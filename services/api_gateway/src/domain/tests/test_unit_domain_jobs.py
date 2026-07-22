@@ -52,34 +52,9 @@ class TestJobCreate:
             Job.create(company="Acme Corp", title="Backend Engineer", original_text=original_text)
 
 
-class TestJobStartProcessing:
-    def test_start_processing_transitions_queued_to_processing(self):
-        job = make_job()
-
-        job.start_processing()
-
-        assert job.status == JobStatus.PROCESSING
-
-    def test_start_processing_updates_updated_at(self):
-        job = make_job()
-        created_at = job.created_at
-
-        job.start_processing()
-
-        assert job.updated_at >= created_at
-
-    def test_start_processing_raises_when_not_queued(self):
-        job = make_job()
-        job.start_processing()
-
-        with pytest.raises(InvalidStatusTransitionError):
-            job.start_processing()
-
-
 class TestJobMarkAsIndexed:
-    def test_mark_as_indexed_transitions_processing_to_indexed(self):
+    def test_mark_as_indexed_transitions_queue_to_indexed(self):
         job = make_job()
-        job.start_processing()
 
         job.mark_as_indexed()
 
@@ -87,14 +62,14 @@ class TestJobMarkAsIndexed:
 
     def test_mark_as_indexed_clears_error_reason(self):
         job = make_job()
-        job.start_processing()
+
         job.error_reason = "falha anterior"
 
         job.mark_as_indexed()
 
         assert job.error_reason is None
 
-    def test_mark_as_indexed_raises_when_not_processing(self):
+    def test_mark_as_indexed_raises_when_not_queue(self):
         job = make_job()
 
         with pytest.raises(InvalidStatusTransitionError):
@@ -102,16 +77,15 @@ class TestJobMarkAsIndexed:
 
 
 class TestJobMarkAsError:
-    def test_mark_as_error_transitions_processing_to_error(self):
+    def test_mark_as_error_transitions_to_error(self):
         job = make_job()
-        job.start_processing()
 
         job.mark_as_error("timeout ao indexar")
 
         assert job.status == JobStatus.ERROR
         assert job.error_reason == "timeout ao indexar"
 
-    def test_mark_as_error_raises_when_not_processing(self):
+    def test_mark_as_error_raises_when_not_Indexed(self):
         job = make_job()
 
         with pytest.raises(InvalidStatusTransitionError):
@@ -120,7 +94,6 @@ class TestJobMarkAsError:
     @pytest.mark.parametrize("reason", ["", "   ", None])
     def test_mark_as_error_raises_when_reason_is_missing(self, reason):
         job = make_job()
-        job.start_processing()
 
         with pytest.raises(JobError):
             job.mark_as_error(reason)
@@ -132,22 +105,19 @@ class TestJobIsReadyForAnalysis:
 
         assert job.is_ready_for_analysis() is False
 
-    def test_is_ready_for_analysis_false_when_processing(self):
+    def test_is_ready_for_analysis_false_when_queue(self):
         job = make_job()
-        job.start_processing()
 
         assert job.is_ready_for_analysis() is False
 
     def test_is_ready_for_analysis_true_when_indexed(self):
         job = make_job()
-        job.start_processing()
         job.mark_as_indexed()
 
         assert job.is_ready_for_analysis() is True
 
     def test_is_ready_for_analysis_false_when_error(self):
         job = make_job()
-        job.start_processing()
         job.mark_as_error("falha")
 
         assert job.is_ready_for_analysis() is False

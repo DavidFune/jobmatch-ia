@@ -164,26 +164,30 @@ _REGISTRY: dict[str, type[DomainEvent]] = {
     "JobChunksDeleted": JobChunksDeleted
 }
 
-def deserialize_event(data: dict) -> DomainEvent:
+def deserialize_event(data: dict) -> ProfileIndexed | JobIndexed | JobChunksDeleted:
     """
-    Deserializa um dict recebido do SQS para o Domain Event correto.
- 
-    Lança UnknownEventError se o tipo não estiver registrado —
-    isso é intencional: o consumer deve falhar explicitamente para
-    não processar silenciosamente um evento que não reconhece.
+    Deserializa o dict recebido do SQS para o evento correto.
+
+    Lança UnknownEventError para tipos não registrados —
+    o consumer descarta a mensagem em vez de travar em loop de retry.
     """
-    event_type = data.get("type")
+    event_type  = data.get("type")
     event_class = _REGISTRY.get(event_type)
- 
+
     if event_class is None:
         raise UnknownEventError(
-            f"Tipo de evento desconhecido: '{event_type}'. "
-            f"Tipos registrados: {list(_REGISTRY.keys())}"
+            f"Tipo de evento não reconhecido por este worker: '{event_type}'"
         )
- 
+
+    payload = data.get("payload", {})
+
     return event_class(
-        event_id=UUID.from_string(data["event_id"]),
+        **{
+            k: UUID(v) if k in ("job_id", "event_id") else v
+            for k, v in payload.items()
+            if k in event_class.__dataclass_fields__
+        },
+        event_id=UUID(data["event_id"]),
         occurred_at=datetime.fromisoformat(data["occurred_at"]),
-        **data["payload"],
     )
  

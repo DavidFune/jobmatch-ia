@@ -4,7 +4,7 @@ Application Service — Use Case: GetJobStatus
 Responsabilidade:
 - Retornar o status atual de uma Job pelo seu ID.
 - Usado pelo Gradio para fazer polling após o cadastro da vaga,
-  acompanhando a progressão: queued → processing → indexed | error.
+  acompanhando a progressão: queued → indexed | error.
 
 Este use case é de leitura pura — não modifica estado, não publica eventos.
 """
