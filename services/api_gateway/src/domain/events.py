@@ -96,7 +96,30 @@ class ProfileIndexed(DomainEvent):
     profile_id:   str = ""
     total_chunks: int = 0
 
+@dataclass(frozen=True)
+class JobIndexed(DomainEvent):
+    """
+    Publicado pelo worker-jobs após concluir a indexação com sucesso.
+ 
+    Consumer: api-gateway (atualiza status do Job para INDEXED)
+ 
+    total_chunks permite ao domínio registrar quantos fragmentos
+    foram gerados — informação útil para diagnóstico e para o
+    Matching Context saber o volume de contexto disponível.
+    """
+    job_id:       str = ""
+    total_chunks: int = 0
 
+@dataclass(frozen=True)
+class JobChunksDeleted(DomainEvent):
+    """
+    Publicado pelo api-gateway após deletar o Job com sucesso.
+ 
+    Publisher: api-gateway (envia para fila queue-jobd)
+    
+    job_id permite identificar qual job os chunks estava relacionados
+    """
+    job_id: str = ""
 # ---- Serialização ---------------------------------------------------------------------
 
 def serialize_event(event: DomainEvent) -> dict:
@@ -131,10 +154,14 @@ def serialize_event(event: DomainEvent) -> dict:
     }
 
 _REGISTRY: dict[str, type[DomainEvent]] = {
-    "JobCreated":     JobCreated,
-    "JobDeleted":     JobDeleted,
-    "ProfileUpdated": ProfileUpdated,
-    "ProfileIndexed": ProfileIndexed,
+    #Publisher
+    "JobCreated":       JobCreated,
+    "JobDeleted":       JobDeleted,
+    "ProfileUpdated":   ProfileUpdated,
+    #Consumer
+    "ProfileIndexed":   ProfileIndexed,
+    "JobIndexed":       JobIndexed,
+    "JobChunksDeleted": JobChunksDeleted
 }
 
 def deserialize_event(data: dict) -> DomainEvent:
