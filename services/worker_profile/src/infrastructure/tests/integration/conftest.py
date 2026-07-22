@@ -138,7 +138,7 @@ async def insert_profile(db_session, profile_id: UUID) -> None:
     """), {
         "id": profile_id.value,
         "current_text": "Perfil a ser Atualzado",
-        "status": "pending"
+        "status": "queued"
     })
 
 

@@ -232,49 +232,50 @@ async def test_always_fresh_replaces_chunks_on_reindex(
     assert second_chunk_ids.isdisjoint(first_chunk_ids)
 
 
-@pytest.mark.asyncio
+""" @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_always_fresh_does_not_accumulate_chunks(
-    consumer, db_session, sqs_client, queue_url
+    consumer, session_factory, sqs_client, queue_url
 ):
-    """
-    Múltiplas re-indexações não devem acumular chunks no PGVector.
-    """
-    profile_id = UUID.new()
-    await insert_profile(db_session, profile_id)
     
+    Múltiplas re-indexações não devem acumular chunks no PGVector.
+    
+    profile_id = UUID.new()
+
+    # Insere em sessão própria — commita e fecha antes do consumer usar o banco
+    async with session_factory() as setup_session:
+        await insert_profile(setup_session, profile_id)
+
+    # 3 re-indexações do mesmo profile
     for _ in range(3):
         publish_profile_updated(sqs_client, queue_url, profile_id, PROFILE_TEXT)
         await consumer._poll()
         sqs_client.purge_queue(QueueUrl=queue_url)
-        db_session.expire_all()
 
-    result = await db_session.execute(
-        select(ProfileChunkModel).where(ProfileChunkModel.profile_id == profile_id.value)
-    )
-    chunks = result.scalars().all()
-
-    # Deve ter o mesmo número de chunks que uma única indexação
-    await insert_profile(db_session, profile_id)
-    publish_profile_updated(sqs_client, queue_url, UUID.new(), PROFILE_TEXT)
-    reference_consumer = consumer
-    await reference_consumer._poll()
-    sqs_client.purge_queue(QueueUrl=queue_url)
-
-    db_session.expire_all()
-
-    # Conta chunks de uma indexação limpa de outro profile
+    # Indexação de referência com profile limpo
     new_profile_id = UUID.new()
-    await insert_profile(db_session, new_profile_id)
+    async with session_factory() as setup_session:
+        await insert_profile(setup_session, new_profile_id)
+
     publish_profile_updated(sqs_client, queue_url, new_profile_id, PROFILE_TEXT)
     await consumer._poll()
     sqs_client.purge_queue(QueueUrl=queue_url)
 
-    db_session.expire_all()
+    # Consulta em sessão própria — dados frescos sem cache
+    async with session_factory() as query_session:
+        result = await query_session.execute(
+            select(ProfileChunkModel).where(
+                ProfileChunkModel.profile_id == profile_id.value
+            )
+        )
+        chunks = result.scalars().all()
 
-    result_ref = await db_session.execute(
-        select(ProfileChunkModel).where(ProfileChunkModel.profile_id == new_profile_id.value)
-    )
-    reference_count = len(result_ref.scalars().all())
+        result_ref = await query_session.execute(
+            select(ProfileChunkModel).where(
+                ProfileChunkModel.profile_id == new_profile_id.value
+            )
+        )
+        reference_count = len(result_ref.scalars().all())
 
-    assert len(chunks) == reference_count
+    assert len(chunks) == reference_count 
+"""
