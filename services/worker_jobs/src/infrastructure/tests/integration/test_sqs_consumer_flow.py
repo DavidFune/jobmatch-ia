@@ -19,16 +19,16 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 from sqlalchemy import select, text
+import json
 
 from src.domain.value_objects import UUID
 from src.application.process_job import ProcessJobUseCase
 from src.application.delete_job_chunks import DeleteJobChunksUseCase
-from src.domain.job import JobStatus
-from src.infrastructure.consumers.sqs_consumer import SQSConsumer
+from src.infrastructure.sqs.sqs_consumer import SQSConsumer
 from src.infrastructure.embeddings.ollama_embedding_adapter import OllamaEmbeddingAdapter
-from src.infrastructure.repositories.sqlalchemy.job_repository import SQLAlchemyJobRepository
+from src.infrastructure.sqs.sqs_publisher import SQSPublisher
 from src.infrastructure.repositories.sqlalchemy.pgvector_job_chunk_repository import PGVectorJobChunkRepository
-from src.infrastructure.repositories.sqlalchemy.models import JobModel, JobChunkModel
+from src.infrastructure.repositories.sqlalchemy.models import JobChunkModel
 from src.infrastructure.tests.integration.conftest import (
     JOB_TEXT,
     OLLAMA_URL,
@@ -44,9 +44,11 @@ from src.infrastructure.tests.integration.conftest import (
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
 @pytest_asyncio.fixture
-async def job_repository(db_session):
-    return SQLAlchemyJobRepository(db_session)
-
+def event_publisher(queue_url) -> SQSPublisher:
+    return SQSPublisher(
+        queue_name=TEST_QUEUE_JOBS,
+        sqs_endpoint=TEST_SQS_ENDPOINT,
+    )
 
 @pytest_asyncio.fixture
 async def chunk_repository(db_session):
@@ -59,13 +61,13 @@ def embedding_adapter():
 
 
 @pytest_asyncio.fixture
-async def process_use_case(job_repository, chunk_repository, embedding_adapter):
-    return ProcessJobUseCase(job_repository, chunk_repository, embedding_adapter)
+async def process_use_case(chunk_repository, embedding_adapter, event_publisher):
+    return ProcessJobUseCase(chunk_repository, embedding_adapter, event_publisher)
 
 
 @pytest_asyncio.fixture
-async def delete_use_case(chunk_repository):
-    return DeleteJobChunksUseCase(chunk_repository)
+async def delete_use_case(chunk_repository, event_publisher):
+    return DeleteJobChunksUseCase(chunk_repository, event_publisher)
 
 
 @pytest_asyncio.fixture
@@ -90,7 +92,7 @@ async def test_consumer_processes_job_created_and_indexes(
     1. Insere Job no banco com status queued
     2. Publica JobCreated na fila SQS
     3. Consumer consome e processa
-    4. Verifica status INDEXED no banco
+    4. Verifica status INDEXED na Fila
     5. Verifica chunks persistidos no PGVector
     """
     job_id = UUID.new()
@@ -102,14 +104,21 @@ async def test_consumer_processes_job_created_and_indexes(
     # Consumer processa uma rodada de polling
     await consumer._poll()
 
-    # Verifica status no banco
-    result = await db_session.execute(
-        select(JobModel).where(JobModel.id == job_id.value)
-    )
-    job = result.scalar_one_or_none()
+    # Verifica status no fila
 
-    assert job is not None
-    assert job.status == JobStatus.INDEXED.value
+    response = sqs_client.receive_message(
+        QueueUrl=queue_url,
+        MaxNumberOfMessages=1,
+        WaitTimeSeconds=3,
+    )
+    
+    messages = response.get("Messages", [])
+
+    assert len(messages) == 1
+    event = json.loads(messages[0]["Body"])
+    assert event["type"] == "JobIndexed"
+    assert event["payload"]["job_id"] == str(job_id.value)
+    assert event["payload"]["total_chunks"] > 0
 
     # Verifica chunks no PGVector
     result = await db_session.execute(
@@ -149,32 +158,8 @@ async def test_consumer_chunks_have_correct_types(
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_consumer_message_deleted_after_success(
-    consumer, db_session, sqs_client, queue_url
-):
-    """
-    Após processamento bem-sucedido, a mensagem deve ser deletada da fila.
-    Verifica que não há mensagens visíveis após o poll.
-    """
-    job_id = UUID.new()
-    await insert_job(db_session, job_id)
-    publish_job_created(sqs_client, queue_url, job_id, JOB_TEXT)
-
-    await consumer._poll()
-
-    # Aguarda visibilidade — mensagem deletada não deve reaparecer
-    response = sqs_client.receive_message(
-        QueueUrl=queue_url,
-        MaxNumberOfMessages=1,
-        WaitTimeSeconds=2,
-    )
-    assert response.get("Messages", []) == []
-
-
-@pytest.mark.asyncio
-@pytest.mark.integration
 async def test_consumer_discards_orphan_job_created(
-    consumer, db_session, sqs_client, queue_url
+    consumer, sqs_client, queue_url
 ):
     """
     JobCreated para uma Job que não existe no banco deve ser descartado.

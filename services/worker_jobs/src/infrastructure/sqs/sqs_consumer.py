@@ -30,6 +30,7 @@ from src.application.process_job import (
     ProcessJobUseCase,
 )
 from src.domain.events import deserialize_event, JobCreated, JobDeleted
+from src.domain.exceptions import OrphanJobError
 
 logger = logging.getLogger(__name__)
 
@@ -140,6 +141,10 @@ class SQSConsumer:
             # Mensagem órfã — Job não existe no banco
             # Não tem sentido reprocessar — deleta e segue
             logger.warning("Job não encontrada, descartando mensagem: %s", e)
+            self._delete_message(receipt_handle)
+        
+        except OrphanJobError as e:
+            logger.warning("Job não existe no banco, descartando mensagem: %s", e)
             self._delete_message(receipt_handle)
 
         except Exception as e:

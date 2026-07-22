@@ -20,17 +20,12 @@ from src.domain.chunk import ChunkType, JobChunk
 from src.infrastructure.embeddings.ollama_embedding_adapter import OllamaEmbeddingAdapter
 from src.infrastructure.repositories.sqlalchemy.pgvector_job_chunk_repository import PGVectorJobChunkRepository
 from src.infrastructure.repositories.sqlalchemy.models import JobChunkModel
-from src.infrastructure.repositories.sqlalchemy.job_repository import SQLAlchemyJobRepository
 from src.infrastructure.tests.integration.conftest import insert_job, OLLAMA_URL, EMBEDDING_MODEL
 
 EXPECTED_DIM = 1024
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
-
-@pytest_asyncio.fixture
-async def job_repository(db_session):
-    return SQLAlchemyJobRepository(db_session)
 
 @pytest_asyncio.fixture
 async def chunk_repository(db_session):

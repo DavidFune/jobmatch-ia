@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.domain.chunk import JobChunk
 from src.domain.value_objects import UUID
 from src.infrastructure.repositories.sqlalchemy.models import JobChunkModel
-
+from src.domain.exceptions import OrphanJobError
 
 class PGVectorJobChunkRepository:
     """
@@ -44,18 +44,21 @@ class PGVectorJobChunkRepository:
         )
 
     async def save_batch(self, chunks: list[JobChunk]) -> None:
-        """
-        Persiste todos os chunks em batch.
-        Valida que todos têm embedding antes de qualquer insert.
-        """
         if not chunks:
             return
-
-        # Valida todos antes de inserir — falha atômica se algum estiver sem embedding
-        models = [self._to_model(chunk) for chunk in chunks]
-
-        self._session.add_all(models)
-        await self._session.commit()
+        try:
+            # Valida todos antes de inserir — falha atômica se algum estiver sem embedding
+            models = [self._to_model(chunk) for chunk in chunks]
+            self._session.add_all(models)
+            await self._session.commit()
+        except Exception as exc:
+            await self._session.rollback()
+            # FK violation — Job não existe no banco
+            if "ForeignKeyViolationError" in type(exc.__cause__).__name__ if exc.__cause__ else "":
+                raise OrphanJobError(
+                    f"Job não existe no banco — chunks órfãos descartados: {exc}"
+                ) from exc
+            raise
 
     async def delete_by_job_id(self, job_id: UUID) -> None:
         """

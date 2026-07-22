@@ -31,7 +31,7 @@ from src.infrastructure.embeddings.ollama_embedding_adapter import OllamaEmbeddi
 from src.infrastructure.embeddings.openai_embedding_adapter import OpenAIEmbeddingAdapter
 from src.application.process_job import ProcessJobUseCase
 from src.application.delete_job_chunks import DeleteJobChunksUseCase
-from src.infrastructure.consumers.sqs_consumer import SQSConsumer
+from src.infrastructure.sqs.sqs_consumer import SQSConsumer
 
 logging.basicConfig(
     level=logging.INFO,

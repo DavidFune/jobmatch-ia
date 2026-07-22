@@ -19,6 +19,7 @@ from dotenv import load_dotenv
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
+from urllib.parse import urlparse, urlunparse
 
 from src.domain.value_objects import UUID
 
@@ -74,11 +75,17 @@ def sqs_client():
     )
 
 
+def _normalize_queue_url(url: str, endpoint: str) -> str:
+    """Substitui o host interno do LocalStack pelo endpoint acessível do host."""
+    parsed   = urlparse(url)
+    external = urlparse(endpoint)
+    return urlunparse(parsed._replace(scheme=external.scheme, netloc=external.netloc))
+
+
 @pytest.fixture(scope="session")
 def queue_url(sqs_client) -> str:
-    queue_jobs_url= "http://sqs.us-east-1.localhost.localstack.cloud:4567/000000000000/queue-jobs-test"
-    # sqs_client.get_queue_url(QueueName=TEST_QUEUE_JOBS)["QueueUrl"]
-    return queue_jobs_url
+    url = sqs_client.get_queue_url(QueueName=TEST_QUEUE_JOBS)["QueueUrl"]
+    return _normalize_queue_url(url, TEST_SQS_ENDPOINT)
 
 
 @pytest.fixture(autouse=True)

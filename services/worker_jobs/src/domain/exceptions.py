@@ -22,3 +22,10 @@ class EmbeddingError(Exception):
 
 class UnknownEventError(Exception):
     """Levantada quando o tipo do evento não é reconhecido por este worker."""
+
+class OrphanJobError(Exception):
+    """
+    Levantada quando se tenta persistir chunks de uma Job
+    que não existe no banco — FK violation.
+    A mensagem SQS deve ser descartada sem retry.
+    """

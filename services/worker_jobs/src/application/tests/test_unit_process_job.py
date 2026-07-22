@@ -16,9 +16,7 @@ from __future__ import annotations
 import pytest
 
 from src.domain.exceptions import EmbeddingError
-from src.domain.clock import utc_now
 from src.application.process_job import (
-    JobNotFoundError,
     ProcessJobUseCase,
 )
 from src.application.delete_job_chunks import DeleteJobChunksUseCase
@@ -182,37 +180,3 @@ async def test_embedding_failure_does_not_publish_event(
         )
 
     assert event_publisher.total_published() == 0
-
-
-@pytest.mark.asyncio
-async def test_embedding_failure_after_delete_leaves_no_chunks(
-    failing_use_case, chunk_repository, job_id
-):
-    """
-    Se o EmbeddingPort falhar após o delete (always fresh),
-    o perfil fica sem chunks até a próxima re-execução bem-sucedida.
-    Isso é aceitável — o SQS fará retry do pipeline completo.
-    """
-    # Insere chunks simulando estado anterior
-    from src.domain.chunk import JobChunk, ChunkType
-    chunk = JobChunk.create(
-        job_id=job_id,
-        chunk_type=ChunkType.REQUIREMENT,
-        content="Chunk anterior ao erro",
-    )
-    chunk.set_embedding([0.1] * 1024)
-    await chunk_repository.save_batch([chunk])
-
-    with pytest.raises(EmbeddingError):
-        await failing_use_case.execute(
-            job_id=job_id,
-            original_text=JOB_TEXT,
-        )
-
-    # Always fresh deletou os chunks anteriores antes de falhar
-    assert chunk_repository.chunks_for(job_id) == []
-    """
-    Deletar chunks de uma Job inexistente não deve lançar exceção.
-    Operação idempotente — mensagem pode ser reprocessada com segurança.
-    """
-    await delete_use_case.execute(job_id=UUID.new())

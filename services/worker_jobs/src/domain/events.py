@@ -91,3 +91,32 @@ def deserialize_event(data: dict) -> JobCreated | JobDeleted:
         event_id=UUID(data["event_id"]),
         occurred_at=datetime.fromisoformat(data["occurred_at"]),
     )
+
+def serialize_job_indexed(event: JobIndexed) -> dict:
+    """
+    Serializa JobIndexed para publicação no SQS.
+    Mesmo formato do serialize_event() do api-gateway.
+    """
+    return {
+        "type":        "JobIndexed",
+        "event_id":    str(event.event_id),
+        "occurred_at": event.occurred_at.isoformat(),
+        "payload": {
+            "job_id":   str(event.job_id),
+            "total_chunks": event.total_chunks,
+        },
+    }
+
+def serialize_job_chunks_deleted(event: JobChunksDeleted) -> dict:
+    """
+    Serializa JobChunksDeleted para publicação no SQS.
+    Mesmo formato do serialize_event() do api-gateway.
+    """
+    return {
+        "type":        "JobChunksDeleted",
+        "event_id":    str(event.event_id),
+        "occurred_at": event.occurred_at.isoformat(),
+        "payload": {
+            "job_id":   str(event.job_id),
+        },
+    }

@@ -7,7 +7,7 @@ verificar se o use case publicou o evento correto com o payload correto.
 
 from __future__ import annotations
 
-from src.domain.events import JobIndexed, JobDeleted
+from src.domain.events import JobIndexed, JobChunksDeleted
 from src.domain.ports.event_publisher import EventPublisher
 
 
@@ -19,12 +19,13 @@ class FakeEventPublisher(EventPublisher):
 
     def __init__(self) -> None:
         self.job_indexed_events: list[JobIndexed] = []
+        self.job_chunks_deleted: list[JobIndexed] = []
 
     async def publish_job_indexed(self, event: JobIndexed) -> None:
         self.job_indexed_events.append(event)
     
-    async def publish_job_chunks_deleted(self, event: JobDeleted) -> None:
-        self.job_indexed_events.remove(event)
+    async def publish_job_chunks_deleted(self, event: JobChunksDeleted) -> None:
+        self.job_chunks_deleted.append(event)
 
     # ── Helpers de teste ──────────────────────────────────────────────────────
 

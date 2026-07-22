@@ -4,19 +4,6 @@ from sqlalchemy.dialects.postgresql import UUID
 from pgvector.sqlalchemy import Vector
 
 from src.infrastructure.repositories.sqlalchemy.database import Base
-
-class JobModel(Base):
-    """
-    ORM model da tabela jobs — pertence exclusivamente à infraestrutura.
-    Mapeia apenas os campos que o worker_jobs precisa acessar.
-    """
-    __tablename__ = "jobs"
-
-    id            = Column(UUID(as_uuid=True), primary_key=True)
-    original_text = Column(Text, nullable=False)
-    status        = Column(String(50), nullable=False)
-    error_reason  = Column(Text, nullable=True)
-    updated_at = Column(DateTime(timezone=True), nullable=False)
     
 class JobChunkModel(Base):
     """
