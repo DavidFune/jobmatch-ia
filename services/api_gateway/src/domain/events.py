@@ -183,7 +183,7 @@ def deserialize_event(data: dict) -> ProfileIndexed | JobIndexed | JobChunksDele
 
     return event_class(
         **{
-            k: UUID(v) if k in ("job_id", "event_id") else v
+            k: UUID(v) if k in ("job_id", "event_id", "profile_id") else v
             for k, v in payload.items()
             if k in event_class.__dataclass_fields__
         },

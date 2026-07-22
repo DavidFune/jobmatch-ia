@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     title         VARCHAR(255) NOT NULL,
     original_text TEXT         NOT NULL,
     status        VARCHAR(50)  NOT NULL DEFAULT 'queued'
-                  CHECK (status IN ('queued', 'processing', 'indexed', 'error')),
+                  CHECK (status IN ('queued', 'indexed', 'error')),
     error_reason  TEXT,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
@@ -41,8 +41,8 @@ CREATE TABLE IF NOT EXISTS job_chunks (
 CREATE TABLE IF NOT EXISTS profiles (
     id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     current_text  TEXT        NOT NULL,
-    status        VARCHAR(50) NOT NULL DEFAULT 'pending'
-                  CHECK (status IN ('pending', 'indexed', 'updating', 'error')),
+    status        VARCHAR(50) NOT NULL DEFAULT 'queued'
+                  CHECK (status IN ('queued', 'indexed', 'updating', 'error')),
     total_chunks  INTEGER,
     error_reason  TEXT,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),

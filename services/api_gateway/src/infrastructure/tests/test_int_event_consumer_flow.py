@@ -167,9 +167,6 @@ async def test_profile_indexed_marks_profile_as_indexed_in_database(
 
     await consumer.poll()
 
-    await db_session.rollback()
-    db_session.expire_all()
-
     result = await db_session.execute(
         select(ProfileModel).where(ProfileModel.id == profile_id.__str__())
     )

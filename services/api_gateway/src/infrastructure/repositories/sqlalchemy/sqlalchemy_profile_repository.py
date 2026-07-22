@@ -14,6 +14,7 @@ precise submeter novamente.
 
 from __future__ import annotations
 
+import logging
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +22,7 @@ from src.domain.profile import Profile, ProfileId, ProfileStatus
 from src.domain.ports.profile_repository import ProfileRepository
 from src.infrastructure.repositories.sqlalchemy.models import ProfileModel
 
+logger = logging.getLogger(__name__)
 class SQLAlchemyProfileRepository(ProfileRepository):
     """
     Implementação concreta do ProfileRepository usando SQLAlchemy async.
@@ -97,11 +99,14 @@ class SQLAlchemyProfileRepository(ProfileRepository):
         Busca um Profile pelo ID. Retorna None se não encontrado.
         Preparado para evolução multi-usuário.
         """
-        result = await self._session.execute(
-            select(ProfileModel).where(ProfileModel.id == profile_id.value)
-        )
-        model = result.scalar_one_or_none()
-        return self._to_domain(model) if model else None
+        try:
+            result = await self._session.execute(
+                select(ProfileModel).where(ProfileModel.id == profile_id.__str__())
+            )
+            model = result.scalar_one_or_none()
+            return self._to_domain(model) if model else None
+        except Exception as e:
+            logger.error("Falha ao buscar profile no banco - profile_is=%s", profile_id.__str__())
 
     async def delete(self, profile_id: ProfileId) -> None:
         """
