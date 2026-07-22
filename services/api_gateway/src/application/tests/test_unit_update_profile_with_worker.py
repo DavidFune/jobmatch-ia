@@ -3,7 +3,7 @@ Testes unitários do use case UpdateProfileUseCase simulando
 a interação com o worker-perfil via fila SQS.
 
 Diferença dos testes em test_update_profile.py:
-- Aquele cobre o fluxo sem processamento do worker (submissão → pending).
+- Aquele cobre o fluxo sem processamento do worker (submissão → queue).
 - Este cobre o fluxo completo: submissão → worker processa → novo texto.
 
 O worker é simulado chamando diretamente os métodos de domínio
@@ -102,11 +102,11 @@ async def test_full_flow_submit_index_update(
     """
     Fluxo completo: usuário submete → worker indexa → usuário atualiza.
 
-    Após indexação, a atualização deve transitar INDEXED → UPDATING.
+    Após indexação, a atualização deve transitar INDEXED → QUEUED.
     """
     # 1. Usuário submete perfil
     created = await use_case.execute(UpdateProfileInput(text="Perfil v1"))
-    assert created.status == ProfileStatus.PENDING.value
+    assert created.status == ProfileStatus.QUEUED.value
 
     # 2. Worker processa e indexa (simula consumo da fila SQS)
     await simulate_worker_indexed(profile_repository, created.profile_id)
@@ -114,9 +114,9 @@ async def test_full_flow_submit_index_update(
     profile = await profile_repository.find_current()
     assert profile.status == ProfileStatus.INDEXED
 
-    # 3. Usuário atualiza o perfil
+    # 3. Usuário atualiza o perfil - volta para fila
     updated = await use_case.execute(UpdateProfileInput(text="Perfil v2"))
-    assert updated.status        == ProfileStatus.UPDATING.value
+    assert updated.status        == ProfileStatus.QUEUED.value
     assert updated.is_new_profile is False
 
     profile = await profile_repository.find_current()
@@ -204,10 +204,10 @@ async def test_worker_error_allows_resubmit(
     """
     Se o worker falhar, o usuário deve conseguir re-submeter o perfil.
 
-    O status vai de ERROR → PENDING via Profile.create() no use case
+    O status vai de ERROR → QUEUE via Profile.create() no use case
     (upsert semântico: deleta e cria, ou o domínio trata como novo).
 
-    Nota: ERROR → UPDATING não é uma transição válida no domínio.
+    Nota: ERROR → QUEUED é uma transição válida no domínio.
     O use case deve detectar o estado ERROR e tratar como nova criação.
     """
     created = await use_case.execute(UpdateProfileInput(text="Perfil v1"))
@@ -218,7 +218,7 @@ async def test_worker_error_allows_resubmit(
 
     # Re-submissão após erro
     resubmitted = await use_case.execute(UpdateProfileInput(text="Perfil corrigido"))
-    assert resubmitted.status == ProfileStatus.PENDING.value
+    assert resubmitted.status == ProfileStatus.QUEUED.value
 
     profile = await profile_repository.find_current()
     assert profile.current_text == "Perfil corrigido"

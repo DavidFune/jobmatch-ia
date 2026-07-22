@@ -9,7 +9,7 @@ Decisões de domínio:
   Não existe merge ou atualização parcial — chunks anteriores são descartados
   pelo worker-profile antes de indexar o novo conteúdo.
 - ProfileStatus controla se o profile está pronto para ser usado em análises.
-  Um profile PENDING não participa de análises.
+  Um profile QUEUE não participa de análises.
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ class Profile(AggregateRoot):
     - total_chunks só é definido quando status é INDEXED.
 
     Regra de negócio explícita (always fresh):
-    - Ao receber novo texto via update(), o Profile transita para UPDATING.
+    - Ao receber novo texto via update(), o Profile transita para QUEUED.
     - O worker-profile limpa os chunks anteriores antes de inserir os novos.
       O domínio não conhece esse detalhe — apenas sinaliza a intenção
       através do status e do Domain Event ProfileUpdated.
@@ -64,7 +64,7 @@ class Profile(AggregateRoot):
     @classmethod
     def create(cls, text: str) -> 'Profile':
         """
-        Cria um novo Profile com status PENDING.
+        Cria um novo Profile com status QUEUE.
         O Profile nasce aguardando indexação pelo worker-profile.
         """
         cls._validate_required(text, 'current_text')
@@ -74,7 +74,7 @@ class Profile(AggregateRoot):
         return cls(
             id=ProfileId.new(),
             current_text=text.strip(),
-            status=ProfileStatus.PENDING,
+            status=ProfileStatus.QUEUED,
             total_chunks=None,
             error_reason=None,
             created_at=now,
@@ -85,7 +85,7 @@ class Profile(AggregateRoot):
 
     def update(self, new_text: str) -> None:
         """
-        Substitui o texto do Profile integralmente e transita para UPDATING.
+        Substitui o texto do Profile integralmente e transita para QUEUED.
 
         Não existe atualização parcial — o texto é sempre substituído por completo.
         O Domain Event ProfileUpdated será publicado pelo Application Layer
@@ -94,7 +94,7 @@ class Profile(AggregateRoot):
         """
         self._validate_required(new_text, 'current_text')
         self.current_text = new_text.strip()
-        self.status = self.status.transition_to(ProfileStatus.UPDATING)
+        self.status = self.status if self.status == ProfileStatus.QUEUED else self.status.transition_to(ProfileStatus.QUEUED)
         self.total_chunks = None
         self.error_reason = None
         self.updated_at = self.__timezone_utc()
@@ -119,7 +119,7 @@ class Profile(AggregateRoot):
     def mark_as_error(self, reason: str) -> None:
         """
         Transita o Profile para ERROR com o motivo registrado.
-        O usuário pode submeter novamente — o status retorna a PENDING
+        O usuário pode submeter novamente — o status retorna a QUEUE
         na próxima chamada a create() ou update().
         """
         self._validate_required(reason, "reason")

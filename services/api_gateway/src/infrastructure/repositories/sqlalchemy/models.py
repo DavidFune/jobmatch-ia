@@ -35,7 +35,7 @@ class ProfileModel(Base):
 
     id            = Column(UUID(as_uuid=True), primary_key=True)
     current_text  = Column(Text, nullable=False)
-    status        = Column(String(50), nullable=False, default="pending")
+    status        = Column(String(50), nullable=False, default="queue")
     total_chunks  = Column(Integer, nullable=True)
     error_reason  = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False)

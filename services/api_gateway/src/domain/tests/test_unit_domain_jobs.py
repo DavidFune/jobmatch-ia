@@ -71,7 +71,7 @@ class TestJobMarkAsIndexed:
 
     def test_mark_as_indexed_raises_when_not_queue(self):
         job = make_job()
-
+        job.mark_as_error("Teste de transaction status")
         with pytest.raises(InvalidStatusTransitionError):
             job.mark_as_indexed()
 
@@ -87,6 +87,7 @@ class TestJobMarkAsError:
 
     def test_mark_as_error_raises_when_not_Indexed(self):
         job = make_job()
+        job.mark_as_indexed()
 
         with pytest.raises(InvalidStatusTransitionError):
             job.mark_as_error("timeout ao indexar")

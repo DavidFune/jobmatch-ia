@@ -17,7 +17,7 @@ from src.domain.value_objects.profile_status import ProfileStatus
 from src.domain.exceptions import ProfileError
 from src._common.domain.ports.in_memory_profile_repository import InMemoryProfileRepository
 from src._common.domain.ports.in_memory_event_publisher import InMemoryEventPublisher
-
+from src.application.mark_profile_indexed import MarkProfileIndexedUseCase
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -38,6 +38,11 @@ def use_case(
 ) -> UpdateProfileUseCase:
     return UpdateProfileUseCase(profile_repository, event_publisher)
 
+@pytest.fixture
+def use_case_indexed(
+    profile_repository: InMemoryProfileRepository,
+) -> MarkProfileIndexedUseCase:
+    return MarkProfileIndexedUseCase(profile_repository)
 
 # ── Testes de criação ─────────────────────────────────────────────────────────
 
@@ -65,15 +70,15 @@ async def test_update_profile_returns_is_new_true_on_creation(
 
 
 @pytest.mark.asyncio
-async def test_update_profile_returns_pending_status_on_creation(
+async def test_update_profile_returns_queue_status_on_creation(
     use_case: UpdateProfileUseCase,
 ) -> None:
-    """Status deve ser pending logo após a criação."""
+    """Status deve ser queue logo após a criação."""
     output = await use_case.execute(
         UpdateProfileInput(text="Meu perfil profissional")
     )
 
-    assert output.status == ProfileStatus.PENDING.value
+    assert output.status == ProfileStatus.QUEUED.value
 
 
 @pytest.mark.asyncio
@@ -94,38 +99,35 @@ async def test_update_profile_publishes_profile_updated_on_creation(
 
 # ── Testes de atualização ─────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
-async def test_update_profile_updates_when_already_exists(
+async def test_update_profile_replaces_text_on_update(
     use_case: UpdateProfileUseCase,
+    use_case_indexed: MarkProfileIndexedUseCase,
     profile_repository: InMemoryProfileRepository,
 ) -> None:
-    """Deve atualizar Profile existente sem criar um novo."""
-    await use_case.execute(UpdateProfileInput(text="Perfil original"))
+    """Texto deve ser substituído integralmente — always fresh."""
+    profile = await use_case.execute(UpdateProfileInput(text="Perfil original"))
+    await use_case_indexed.execute(profile.profile_id, 1)
     await use_case.execute(UpdateProfileInput(text="Perfil atualizado"))
 
     # Deve continuar com apenas um Profile no repositório
     assert profile_repository.count() == 1
 
-
-@pytest.mark.asyncio
-async def test_update_profile_replaces_text_on_update(
-    use_case: UpdateProfileUseCase,
-    profile_repository: InMemoryProfileRepository,
-) -> None:
-    """Texto deve ser substituído integralmente — always fresh."""
-    await use_case.execute(UpdateProfileInput(text="Perfil original"))
-    await use_case.execute(UpdateProfileInput(text="Perfil atualizado"))
-
     profile = await profile_repository.find_current()
+
+    assert profile_repository.count() == 1
     assert profile.current_text == "Perfil atualizado"
 
 
 @pytest.mark.asyncio
 async def test_update_profile_returns_is_new_false_on_update(
     use_case: UpdateProfileUseCase,
+    use_case_indexed: MarkProfileIndexedUseCase
 ) -> None:
     """is_new_profile deve ser False na atualização."""
-    await use_case.execute(UpdateProfileInput(text="Perfil original"))
+    profile = await use_case.execute(UpdateProfileInput(text="Perfil original"))
+    await use_case_indexed.execute(profile.profile_id, 1)
     output = await use_case.execute(UpdateProfileInput(text="Perfil atualizado"))
 
     assert output.is_new_profile is False
@@ -134,21 +136,30 @@ async def test_update_profile_returns_is_new_false_on_update(
 @pytest.mark.asyncio
 async def test_update_profile_returns_updating_status_on_update(
     use_case: UpdateProfileUseCase,
+    use_case_indexed: MarkProfileIndexedUseCase,
+    profile_repository: InMemoryProfileRepository
 ) -> None:
-    """Status deve ser updating após atualização."""
-    await use_case.execute(UpdateProfileInput(text="Perfil original"))
-    output = await use_case.execute(UpdateProfileInput(text="Perfil atualizado"))
+    """Status deve ser queued -> indexed -> queued após atualização."""
+    profile = await use_case.execute(UpdateProfileInput(text="Perfil original"))
 
-    assert output.status == ProfileStatus.UPDATING.value
+    await use_case_indexed.execute(profile.profile_id, 1)
+
+    profile_current = await profile_repository.find_current()
+    assert profile_current.status == ProfileStatus.INDEXED
+
+    output = await use_case.execute(UpdateProfileInput(text="Perfil atualizado"))
+    assert output.status == ProfileStatus.QUEUED.value
 
 
 @pytest.mark.asyncio
 async def test_update_profile_publishes_event_on_update(
     use_case: UpdateProfileUseCase,
     event_publisher: InMemoryEventPublisher,
+    use_case_indexed: MarkProfileIndexedUseCase
 ) -> None:
     """Deve publicar ProfileUpdated tanto na criação quanto na atualização."""
-    await use_case.execute(UpdateProfileInput(text="Perfil original"))
+    profile = await use_case.execute(UpdateProfileInput(text="Perfil original"))
+    await use_case_indexed.execute(profile.profile_id, 1)
     await use_case.execute(UpdateProfileInput(text="Perfil atualizado"))
 
     assert len(event_publisher.profile_updated_events) == 2

@@ -38,8 +38,8 @@ class UpdateProfileUseCase:
         Executa o upsert semântico do Profile.
  
         Decide qual operação de domínio chamar com base no status atual:
-        - Não existe ou ERROR → Profile.create() → status: PENDING
-        - PENDING, UPDATING, INDEXED → Profile.update() → status: UPDATING
+        - Não existe ou ERROR → Profile.create() → status: QUEUE
+        - QUEUE, INDEXED → Profile.update() → status: QUEUE
         """
         existing = await self._profile_repository.find_current()
  

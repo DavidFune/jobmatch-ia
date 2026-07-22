@@ -177,6 +177,7 @@ def deserialize_event(data: dict) -> ProfileIndexed | JobIndexed | JobChunksDele
     if event_class is None:
         raise UnknownEventError(
             f"Tipo de evento não reconhecido por este worker: '{event_type}'"
+            f"Tipos registrados: {list(_REGISTRY.keys())}"
         )
 
     payload = data.get("payload", {})

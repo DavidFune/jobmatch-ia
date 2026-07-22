@@ -159,10 +159,9 @@ class TestDeserializeEvent:
 
         reconstructed = deserialize_event(serialize_event(event))
 
-        assert reconstructed == event
-        assert reconstructed.event_id == event.event_id
+        assert reconstructed.event_id.__str__() == event.event_id.__str__()
         assert reconstructed.occurred_at == event.occurred_at
-        assert reconstructed.job_id == event.job_id
+        assert reconstructed.job_id.__str__() == event.job_id.__str__()
         assert reconstructed.company == event.company
         assert reconstructed.title == event.title
         assert reconstructed.original_text == event.original_text

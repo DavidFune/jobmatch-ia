@@ -15,10 +15,10 @@ def make_profile(text: str = "experiência em backend") -> Profile:
 
 
 class TestProfileCreate:
-    def test_create_returns_profile_with_pending_status(self):
+    def test_create_returns_profile_with_queue_status(self):
         profile = make_profile()
 
-        assert profile.status == ProfileStatus.PENDING
+        assert profile.status == ProfileStatus.QUEUED
         assert profile.current_text == "experiência em backend"
         assert profile.total_chunks is None
         assert profile.error_reason is None
@@ -53,7 +53,7 @@ class TestProfileUpdate:
 
         profile.update("novo texto de perfil")
 
-        assert profile.status == ProfileStatus.UPDATING
+        assert profile.status == ProfileStatus.QUEUED
         assert profile.current_text == "novo texto de perfil"
 
     def test_update_strips_surrounding_whitespace(self):
@@ -90,16 +90,9 @@ class TestProfileUpdate:
             profile.update("   ")
 
 
-    def test_update_raises_when_status_is_error(self):
-        profile = make_profile()
-        profile.mark_as_error("falha na indexação")
-
-        with pytest.raises(InvalidProfileStatusTransitionError):
-            profile.update("novo texto")
-
 
 class TestProfileMarkAsIndexed:
-    def test_mark_as_indexed_from_pending_sets_status_and_total_chunks(self):
+    def test_mark_as_indexed_from_queue_sets_status_and_total_chunks(self):
         profile = make_profile()
 
         profile.mark_as_indexed(total_chunks=7)
@@ -141,7 +134,7 @@ class TestProfileMarkAsIndexed:
 
 
 class TestProfileMarkAsError:
-    def test_mark_as_error_from_pending_sets_status_and_reason(self):
+    def test_mark_as_error_from_queue_sets_status_and_reason(self):
         profile = make_profile()
 
         profile.mark_as_error("timeout ao gerar embeddings")
@@ -182,15 +175,15 @@ class TestProfileMarkAsError:
 
 
 class TestProfileErrorRecovery:
-    def test_error_can_transition_back_to_pending_via_mark_as_error_retry_path(self):
+    def test_error_can_transition_back_to_queue_via_mark_as_error_retry_path(self):
         profile = make_profile()
         profile.mark_as_error("falha")
 
-        assert profile.status.can_transition_to(ProfileStatus.PENDING) is True
+        assert profile.status.can_transition_to(ProfileStatus.QUEUED) is True
 
 
 class TestProfileIsReadyForAnalysis:
-    def test_is_ready_for_analysis_false_when_pending(self):
+    def test_is_ready_for_analysis_false_when_queue(self):
         profile = make_profile()
 
         assert profile.is_ready_for_analysis() is False

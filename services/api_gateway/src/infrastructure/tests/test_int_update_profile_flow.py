@@ -80,7 +80,7 @@ async def test_create_profile_persists_in_database(
 ):
     """
     Após UpdateProfileUseCase.execute() (criação),
-    o Profile deve existir no PostgreSQL com status pending.
+    o Profile deve existir no PostgreSQL com status queue.
     """
     output = await update_use_case.execute(
         UpdateProfileInput(text="Engenheiro Backend com 6 anos de experiência...")
@@ -90,7 +90,7 @@ async def test_create_profile_persists_in_database(
 
     assert profile is not None
     assert str(profile.id)      == output.profile_id
-    assert profile.status       == ProfileStatus.PENDING
+    assert profile.status       == ProfileStatus.QUEUED
     assert profile.total_chunks is None
     assert profile.error_reason is None
 
@@ -132,9 +132,9 @@ async def test_always_fresh_flow(
 ):
     """
     Fluxo always fresh completo:
-    1. Usuário submete perfil → PENDING
+    1. Usuário submete perfil → QUEUE
     2. Worker indexa → INDEXED com total_chunks
-    3. Usuário atualiza → UPDATING, total_chunks resetado
+    3. Usuário atualiza → QUEUED, total_chunks resetado
     4. Worker re-indexa → INDEXED com novo total_chunks
     5. Banco reflete cada estado corretamente
     """
@@ -142,7 +142,7 @@ async def test_always_fresh_flow(
     created = await update_use_case.execute(
         UpdateProfileInput(text="Perfil v1: backend engineer...")
     )
-    assert created.status       == ProfileStatus.PENDING.value
+    assert created.status       == ProfileStatus.QUEUED.value
     assert created.is_new_profile is True
 
     # 2. Worker indexa
@@ -157,11 +157,11 @@ async def test_always_fresh_flow(
     updated = await update_use_case.execute(
         UpdateProfileInput(text="Perfil v2: backend + arquitetura...")
     )
-    assert updated.status        == ProfileStatus.UPDATING.value
+    assert updated.status        == ProfileStatus.QUEUED.value
     assert updated.is_new_profile is False
 
     profile = await profile_repository.find_current()
-    assert profile.status       == ProfileStatus.UPDATING
+    assert profile.status       == ProfileStatus.QUEUED
     assert profile.total_chunks is None  # resetado na atualização
     assert profile.current_text == "Perfil v2: backend + arquitetura..."
 
@@ -180,14 +180,14 @@ async def test_always_fresh_flow(
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_resubmit_while_pending_publishes_new_event(
+async def test_resubmit_while_queue_publishes_new_event(
     update_use_case,
     profile_repository,
     sqs_client,
     queue_urls,
 ):
     """
-    Re-submissão antes do worker processar (PENDING → UPDATING).
+    Re-submissão antes do worker processar (QUEUE).
     Deve publicar novo evento com o texto mais recente.
     O worker vai processar apenas o texto mais recente.
     """
@@ -197,7 +197,7 @@ async def test_resubmit_while_pending_publishes_new_event(
     # Re-submete antes do worker processar
     output = await update_use_case.execute(UpdateProfileInput(text="Perfil v2 corrigido"))
 
-    assert output.status == ProfileStatus.UPDATING.value
+    assert output.status == ProfileStatus.QUEUED.value
 
     # Banco tem o texto mais recente
     profile = await profile_repository.find_current()
@@ -223,7 +223,7 @@ async def test_error_then_resubmit_flow(
     """
     Fluxo de recuperação após erro:
     1. Submete → worker falha → ERROR
-    2. Re-submete → novo ciclo PENDING
+    2. Re-submete → novo ciclo QUEUE
     3. Worker indexa → INDEXED
     """
     # 1. Submissão inicial
@@ -249,7 +249,7 @@ async def test_error_then_resubmit_flow(
     )
 
     # ERROR → cria novo Profile → is_new_profile=True
-    assert resubmitted.status        == ProfileStatus.PENDING.value
+    assert resubmitted.status        == ProfileStatus.QUEUED.value
     assert resubmitted.is_new_profile is True
 
     # Novo evento publicado
@@ -342,7 +342,7 @@ async def test_full_profile_lifecycle(
     created = await update_use_case.execute(
         UpdateProfileInput(text="Perfil v1")
     )
-    assert created.status == ProfileStatus.PENDING.value
+    assert created.status == ProfileStatus.QUEUED.value
 
     # Worker indexa
     await simulate_worker_indexed(profile_repository, created.profile_id, total_chunks=5)
@@ -352,7 +352,7 @@ async def test_full_profile_lifecycle(
 
     # Atualiza
     updated = await update_use_case.execute(UpdateProfileInput(text="Perfil v2"))
-    assert updated.status == ProfileStatus.UPDATING.value
+    assert updated.status == ProfileStatus.QUEUED.value
 
     # Worker re-indexa
     await simulate_worker_indexed(profile_repository, updated.profile_id, total_chunks=12)
