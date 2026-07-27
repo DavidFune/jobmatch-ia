@@ -7,19 +7,18 @@ Usa operador <=> do pgvector para calcular distância coseno.
 
 from __future__ import annotations
 
-from sqlalchemy import Column, Float, String, Text, select, func
+from sqlalchemy import Column, String, Text, select
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase
-
-from src.domain.value_objects import UUID
-from src.domain.ports.vector_search_port import ChunkMatch, VectorSearchPort
 
 try:
     from pgvector.sqlalchemy import Vector
 except ImportError:
     Vector = None
 
+from src.domain.ports.vector_search_port import ChunkMatch, VectorSearchPort
+from src.domain.analysis import JobId
 
 # ── ORM Models (somente leitura) ──────────────────────────────────────────────
 
@@ -72,7 +71,7 @@ class PGVectorSearchAdapter(VectorSearchPort):
 
     async def search_job_chunks(
         self,
-        job_id:          UUID,
+        job_id:          JobId,
         query_embedding: list[float],
         top_k:           int = 5,
     ) -> list[ChunkMatch]:
@@ -80,7 +79,7 @@ class PGVectorSearchAdapter(VectorSearchPort):
         Busca os top_k chunks mais similares de uma Job.
         Filtra por job_id e ordena por distância coseno crescente.
         """
-        distance = JobChunkModel.embedding.op("<=>")(query_embedding)
+        distance = JobChunkModel.embedding.cosine_distance(query_embedding)
 
         result = await self._session.execute(
             select(
@@ -89,7 +88,7 @@ class PGVectorSearchAdapter(VectorSearchPort):
                 JobChunkModel.chunk_type,
                 (1 - distance).label("similarity"),
             )
-            .where(JobChunkModel.job_id == job_id)
+            .where(JobChunkModel.job_id == job_id.__str__())
             .where(JobChunkModel.embedding.is_not(None))
             .order_by(distance)
             .limit(top_k)
@@ -115,7 +114,7 @@ class PGVectorSearchAdapter(VectorSearchPort):
         Busca os top_k chunks mais similares do Profile.
         Filtra por profile_id e ordena por distância coseno crescente.
         """
-        distance = ProfileChunkModel.embedding.op("<=>")(query_embedding)
+        distance = ProfileChunkModel.embedding.cosine_distance(query_embedding)
 
         result = await self._session.execute(
             select(
@@ -124,7 +123,7 @@ class PGVectorSearchAdapter(VectorSearchPort):
                 ProfileChunkModel.category.label("chunk_type"),
                 (1 - distance).label("similarity"),
             )
-            .where(ProfileChunkModel.profile_id == profile_id)
+            .where(ProfileChunkModel.profile_id == profile_id.__str__())
             .where(ProfileChunkModel.embedding.is_not(None))
             .order_by(distance)
             .limit(top_k)

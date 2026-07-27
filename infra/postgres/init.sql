@@ -69,14 +69,15 @@ CREATE TABLE IF NOT EXISTS profile_chunks (
 -- Analyses têm ciclo de vida independente de Jobs.
 -- Se a Job for removida, as Analyses permanecem até exclusão explícita.
 CREATE TABLE IF NOT EXISTS analyses (
-    id                    UUID    PRIMARY KEY DEFAULT gen_random_uuid(),
-    job_id                UUID    NOT NULL,   -- referência por ID, sem FK CASCADE
-    score                 FLOAT   NOT NULL CHECK (score BETWEEN 0 AND 100),
-    recommendation        VARCHAR(50) NOT NULL
-                          CHECK (recommendation IN ('prioritize', 'apply', 'do_not_apply')),
-    gaps                  JSONB   NOT NULL DEFAULT '[]'::jsonb,
-    details               JSONB   NOT NULL DEFAULT '{}'::jsonb,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+    id             UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    job_id         UUID         NOT NULL,
+    profile_id     UUID         NOT NULL,
+    score          FLOAT        NOT NULL CHECK (score BETWEEN 0 AND 100),
+    recommendation VARCHAR(50)  NOT NULL
+                   CHECK (recommendation IN ('prioritize', 'apply', 'do_not_apply')),
+    gaps           JSONB        NOT NULL DEFAULT '[]'::jsonb,
+    details        JSONB        NOT NULL DEFAULT '{}'::jsonb,
+    created_at     TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 -- ── Índices relacionais ───────────────────────────────────────────────────────
@@ -88,6 +89,7 @@ CREATE INDEX IF NOT EXISTS idx_job_chunks_type    ON job_chunks(chunk_type);
 CREATE INDEX IF NOT EXISTS idx_profile_chunks_pid ON profile_chunks(profile_id);
 CREATE INDEX IF NOT EXISTS idx_profile_chunks_cat ON profile_chunks(category);
 CREATE INDEX IF NOT EXISTS idx_analyses_job_id    ON analyses(job_id);
+CREATE INDEX IF NOT EXISTS idx_analyses_profile_id ON analyses(profile_id);
 CREATE INDEX IF NOT EXISTS idx_analyses_score     ON analyses(score DESC);
 
 -- ── Índices vetoriais (IVFFlat) ───────────────────────────────────────────────

@@ -22,9 +22,9 @@ class SQLAlchemyAnalysisRepository(AnalysisRepository):
     @staticmethod
     def _to_model(analysis: Analysis) -> AnalysisModel:
         return AnalysisModel(
-            id=analysis.id.value,
-            job_id=analysis.job_id.value,
-            profile_id=analysis.profile_id.value,
+            id=analysis.id.__str__(),
+            job_id=analysis.job_id.__str__(),
+            profile_id=analysis.profile_id.__str__(),
             score=analysis.score,
             recommendation=analysis.recommendation.value,
             gaps=[

@@ -18,6 +18,8 @@ awslocal s3 mb s3://jobmatch-docs
 
 # ── Parâmetros SSM ────────────────────────────────────────────────────────────
 
+OLLAMA_URL="${LOCALSTACK_OLLAMA_URL:-http://ollama:11434}"
+
 awslocal ssm put-parameter \
   --name /jobmatch/dev/openai-key \
   --value "${OPENAI_API_KEY:-mock-key-dev}" \
@@ -30,11 +32,12 @@ awslocal ssm put-parameter \
   --type SecureString \
   --overwrite
 
-awslocal ssm put-parameter \
-  --name /jobmatch/dev/ollama-url \
-  --value "http://ollama:11434" \
-  --type String \
-  --overwrite
+awslocal ssm put-parameter --cli-input-json "{
+  \"Name\": \"/jobmatch/dev/ollama-url\",
+  \"Value\": \"$OLLAMA_URL\",
+  \"Type\": \"String\",
+  \"Overwrite\": true
+}"
 
 # ── Verificação ───────────────────────────────────────────────────────────────
 

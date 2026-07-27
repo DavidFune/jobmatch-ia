@@ -39,6 +39,7 @@ services:
       SERVICES: sqs,s3,ssm
       DEFAULT_REGION: us-east-1
       LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN}
+      LOCALSTACK_OLLAMA_URL: ${LOCALSTACK_OLLAMA_URL}
     volumes:
       # Monta o script em diretório temporário — o entrypoint copia com chmod
       - ./infra/localstack/init-aws.sh:/tmp/init-aws.sh

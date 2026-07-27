@@ -20,7 +20,6 @@ que embed do texto completo.
 from __future__ import annotations
 
 import logging
-import uuid
 from dataclasses import dataclass
 
 from src.domain.analysis import Analysis, AnalysisId, Gap, JobId, ProfileId
@@ -115,8 +114,8 @@ class AnalyzeJobUseCase:
         Returns:
             AnalyzeJobOutput com score, recommendation, gaps e details.
         """
-        job_id     = uuid.UUID(input_data.job_id)
-        profile_id = uuid.UUID(input_data.profile_id)
+        job_id     = JobId.from_string(input_data.job_id)
+        profile_id = ProfileId.from_string(input_data.profile_id)
 
         logger.info(
             "Iniciando análise | job_id=%s profile_id=%s",
@@ -175,9 +174,9 @@ class AnalyzeJobUseCase:
 
         # 8. Retorna output
         return AnalyzeJobOutput(
-            analysis_id=str(analysis.id),
-            job_id=input_data.job_id,
-            profile_id=input_data.profile_id,
+            analysis_id=analysis.id.__str__(),
+            job_id=input_data.job_id.__str__(),
+            profile_id=input_data.profile_id.__str__(),
             score=analysis.score,
             recommendation=analysis.recommendation.value,
             gaps=[
@@ -205,7 +204,7 @@ class AnalyzeJobUseCase:
 
     async def _search_job_chunks(
         self,
-        job_id:     uuid.UUID,
+        job_id:     JobId,
         embeddings: dict[str, list[float]],
         top_k:      int,
     ) -> list[ChunkMatch]:
@@ -214,7 +213,6 @@ class AnalyzeJobUseCase:
         Busca cruzada: usa contexto do perfil para encontrar o que é relevante na vaga.
         """
         results: list[ChunkMatch] = []
-
         # Requisitos da vaga buscados com query de habilidades do perfil
         results += await self._vector_search.search_job_chunks(
             job_id=job_id,
@@ -233,7 +231,7 @@ class AnalyzeJobUseCase:
 
     async def _search_profile_chunks(
         self,
-        profile_id: uuid.UUID,
+        profile_id: ProfileId,
         embeddings: dict[str, list[float]],
         top_k:      int,
     ) -> list[ChunkMatch]:
