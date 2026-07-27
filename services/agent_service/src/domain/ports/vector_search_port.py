@@ -12,9 +12,10 @@ Dois tipos de busca:
 
 from __future__ import annotations
 
-import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+
+from src.domain.value_objects import UUID
 
 
 @dataclass
@@ -27,7 +28,7 @@ class ChunkMatch:
     chunk_type: tipo/categoria do chunk (requirement, skill, etc)
     similarity: score de similaridade coseno (0-1)
     """
-    chunk_id:   uuid.UUID
+    chunk_id:   UUID
     content:    str
     chunk_type: str
     similarity: float
