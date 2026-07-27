@@ -55,7 +55,7 @@ class Gap:
     description: str
     severity:    str
 
-    def __post__init__(self) -> None:
+    def __post_init__(self) -> None:
         if self.severity not in _SEVERITY:
             raise AnalysisError(
                 f"severity inválido: '{self.severity}'"
@@ -89,14 +89,11 @@ class Analysis:
     @classmethod
     def create(
         cls,
-        id:             AnalysisId,
         job_id:         JobId,
         profile_id:     ProfileId,
         score:          float,
-        recommendation: Recommendation,
         gaps:           list[Gap],
         details:        dict,
-        created_at:     datetime
     ) -> Analysis:
         """
         Cria uma nova Analysis com recomendação derivada do score.
