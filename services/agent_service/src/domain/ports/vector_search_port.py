@@ -45,7 +45,7 @@ class VectorSearchPort(ABC):
     @abstractmethod
     async def search_job_chunks(
         self,
-        job_id:    uuid.UUID,
+        job_id:    UUID,
         query_embedding: list[float],
         top_k:     int = 5,
     ) -> list[ChunkMatch]:
@@ -63,7 +63,7 @@ class VectorSearchPort(ABC):
     @abstractmethod
     async def search_profile_chunks(
         self,
-        profile_id:      uuid.UUID,
+        profile_id:      UUID,
         query_embedding: list[float],
         top_k:           int = 5,
     ) -> list[ChunkMatch]:
