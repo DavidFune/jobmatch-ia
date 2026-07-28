@@ -22,12 +22,12 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from src.domain.analysis import Analysis, AnalysisId, Gap, JobId, ProfileId
+from src.domain.analysis import Analysis, Gap, JobId, ProfileId
 from src.domain.ports.analysis_repository import AnalysisRepository
 from src.domain.ports.vector_search_port import VectorSearchPort, ChunkMatch
 from src.domain.ports.llm_port import LLMPort
 from src.domain.ports.embedding_port import EmbeddingPort
-
+from src.domain.exceptions import JobNotIndexedError, ProfileNotReadyError
 logger = logging.getLogger(__name__)
 
 # ── Queries fixas por categoria ───────────────────────────────────────────────
@@ -117,19 +117,29 @@ class AnalyzeJobUseCase:
         job_id     = JobId.from_string(input_data.job_id)
         profile_id = ProfileId.from_string(input_data.profile_id)
 
-        logger.info(
-            "Iniciando análise | job_id=%s profile_id=%s",
-            job_id, profile_id,
-        )
-
-        # 1. Gera embeddings para as queries fixas
+        # 1. Gera embeddings para as queries
         embeddings = await self._generate_query_embeddings()
 
         # 2. Busca chunks relevantes da Job — cruzando com contexto do perfil
         job_chunks = await self._search_job_chunks(job_id, embeddings, input_data.top_k)
+        if not job_chunks:
+            raise JobNotIndexedError(
+                f"Nenhum chunk encontrado para a vaga '{job_id}'. "
+                f"Verifique se a vaga está com status INDEXED."
+            )
 
         # 3. Busca chunks relevantes do Profile — cruzando com contexto da vaga
         profile_chunks = await self._search_profile_chunks(profile_id, embeddings, input_data.top_k)
+        if not profile_chunks:
+            raise ProfileNotReadyError(
+                f"Nenhum chunk encontrado para o perfil '{profile_id}'. "
+                f"Verifique se o perfil está com status INDEXED."
+            )
+
+        logger.info(
+            "Iniciando análise | job_id=%s profile_id=%s",
+            job_id, profile_id,
+        )
 
         # 4. Monta contexto para o LLM
         job_context     = self._build_context(job_chunks,     label="VAGA")

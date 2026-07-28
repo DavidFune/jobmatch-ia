@@ -54,8 +54,8 @@ async def analyze_job(
     use_case = AnalyzeJobUseCase(
         analysis_repository=SQLAlchemyAnalysisRepository(session),
         vector_search=PGVectorSearchAdapter(session),
-        llm_port=OllamaEmbeddingAdapter(),
-        embedding_port=OllamaLLMAdapter(),
+        llm_port=OllamaLLMAdapter(),
+        embedding_port=OllamaEmbeddingAdapter(),
     )
 
     output = await use_case.execute(AnalyzeJobInput(
