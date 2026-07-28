@@ -14,3 +14,8 @@ class AnalysisError(Exception):
 
 class InvalidScoreError(AnalysisError):
     """Levantada quando o score está fora do intervalo válido (0-100)."""
+
+class JobNotIndexedError(Exception):
+    """Levantado quando um Job não foi Indexado"""
+class ProfileNotReadyError(Exception):
+    """Levantado quando um Profile não foi lido corretamente"""
