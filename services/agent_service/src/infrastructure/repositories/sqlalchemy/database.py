@@ -29,6 +29,10 @@ def get_engine(url: str | None = None):
     kwargs = {
         "pool_pre_ping": True,
         "echo": environment == "dev",
+        "pool_size":  20,
+        "max_overflow":  40,
+        "pool_timeout":  30,
+        "pool_recycle":  3600,  # recicla conexões após 1h — evita conexões mortas
     }
 
     if environment == "test":
