@@ -357,11 +357,3 @@ async def test_multiple_analyses_for_same_job_are_independent(
     )
     analyses = result.scalars().all()
     assert len(analyses) == 2
-
-""" 
-ERROR src/application/tests/integration/test_analyze_job_flow.py::test_analyze_job_score_in_valid_range - RuntimeError: Event loop is closed
-ERROR src/application/tests/integration/test_analyze_job_flow.py::test_analyze_job_persists_analysis_in_database - RuntimeError: Event loop is closed
-ERROR src/application/tests/integration/test_analyze_job_flow.py::test_analyze_job_compatible_profile_scores_high - RuntimeError: Event loop is closed
-ERROR src/application/tests/integration/test_analyze_job_flow.py::test_vector_search_returns_relevant_profile_chunks - RuntimeError: Event loop is closed
-ERROR src/application/tests/integration/test_analyze_job_flow.py::test_multiple_analyses_for_same_job_are_independent - RuntimeError: Event loop is closed
-"""

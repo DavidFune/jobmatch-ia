@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import pytest
 import pytest_asyncio
+import asyncio
 from dotenv import load_dotenv
 from langchain_ollama import OllamaEmbeddings
 from sqlalchemy import text
@@ -25,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from src.domain.value_objects import UUID
-load_dotenv(".env.test", override=True)
+load_dotenv(".env", override=True)
 
 # ── Configuração ──────────────────────────────────────────────────────────────
 
@@ -37,6 +38,12 @@ OLLAMA_URL      = os.getenv("OLLAMA_URL",)
 EMBEDDING_MODEL = os.getenv("LOCAL_EMBEDDING_MODEL")
 LLM_MODEL       = os.getenv("LLM_MODEL")
 
+@pytest.fixture(scope="session")
+def event_loop():
+    """Create a session-scoped event loop for sharing resources."""
+    loop = asyncio.new_event_loop()
+    yield loop
+    loop.close()
 
 # ── Engine e session factory ──────────────────────────────────────────────────
 
