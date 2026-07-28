@@ -3,10 +3,11 @@ services/api-gateway/src/api/routers/profile.py
 
 Router FastAPI — endpoints de Profile.
 
-Richardson Maturity Level 2:
-- Recurso singular /profile (existe apenas um perfil no sistema)
-- POST para criação e atualização (upsert semântico)
-- GET para leitura, DELETE para remoção
+POST   /profile         → criar ou substituir perfil (UpdateProfileUseCase)
+POST   /profile/append  → incrementar perfil existente (AppendProfileUseCase)
+GET    /profile         → consultar perfil atual (GetProfileUseCase)
+DELETE /profile         → remover perfil (DeleteProfileUseCase + ProfileDeleted)
+
 """
 
 from __future__ import annotations
@@ -14,11 +15,17 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.application.append_profile import (
+    AppendProfileInput, 
+    AppendProfileUseCase
+)
 from src.api.schemas import (
+    AppendProfileRequest,
     DeleteProfileResponse,
     GetProfileResponse,
     UpdateProfileRequest,
     UpdateProfileResponse,
+    AppendProfileResponse,
 )
 from src.application.delete_profile import DeleteProfileUseCase
 from src.application.get_profile import GetProfileUseCase
@@ -71,6 +78,31 @@ async def update_profile(
         is_new_profile=output.is_new_profile,
     )
 
+@router.post(
+    "/append",
+    response_model=AppendProfileResponse,
+    status_code=200,
+    summary="Incrementar perfil com novo conteúdo",
+)
+async def append_profile(
+    body:       AppendProfileRequest,
+    repository: SQLAlchemyProfileRepository = Depends(get_profile_repository),
+    publisher:  SQSEventPublisher           = Depends(get_event_publisher),
+) -> AppendProfileResponse:
+    """
+    Adiciona novo conteúdo ao perfil existente sem substituir o anterior.
+    Ideal para incrementar com cursos, certificações e novas experiências.
+ 
+    O worker_profile reindexo o perfil completo (anterior + novo) via always fresh.
+    """
+    use_case = AppendProfileUseCase(repository, publisher)
+    
+    output   = await use_case.execute(AppendProfileInput(text=body.text))
+    return AppendProfileResponse(
+        profile_id=output.profile_id,
+        status=output.status,
+        is_new_profile=output.is_new_profile,
+    )
 
 @router.get(
     "",

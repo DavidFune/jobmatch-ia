@@ -18,8 +18,10 @@ from botocore.exceptions import ClientError
 from src.domain.events import (
     JobCreated,
     JobDeleted,
-    ProfileIndexed,
     ProfileUpdated,
+    ProfileAppended,
+    ProfileDeleted,
+    ProfileIndexed,
     serialize_event,
 )
 from src.domain.ports.event_publisher import EventPublisher
@@ -90,14 +92,28 @@ class SQSEventPublisher(EventPublisher):
             )
             raise
 
+    # ── Catalog Context ───────────────────────────────────────────────────────
+
     async def publish_job_created(self, event: JobCreated) -> None:
         self._publish(self._queue_jobs_url, serialize_event(event))
 
     async def publish_job_deleted(self, event: JobDeleted) -> None:
         self._publish(self._queue_jobs_url, serialize_event(event))
 
+    # ── Profile Context ───────────────────────────────────────────────────────
+
     async def publish_profile_updated(self, event: ProfileUpdated) -> None:
+        """Substituição completa do perfil — always fresh total."""
+        self._publish(self._queue_profile_url, serialize_event(event))
+
+    async def publish_profile_appended(self, event: ProfileAppended) -> None:
+        """Incremento do perfil — always fresh com texto completo."""
+        self._publish(self._queue_profile_url, serialize_event(event))
+
+    async def publish_profile_deleted(self, event: ProfileDeleted) -> None:
+        """Deleção do perfil — worker_profile limpa PGVector."""
         self._publish(self._queue_profile_url, serialize_event(event))
 
     async def publish_profile_indexed(self, event: ProfileIndexed) -> None:
+        """Conclusão da indexação — api-gateway atualiza status."""
         self._publish(self._queue_profile_url, serialize_event(event))

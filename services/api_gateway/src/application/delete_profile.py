@@ -1,54 +1,63 @@
 """
-Application Service — Use Case: DeleteProfile
+Application Service — Use Case: DeleteProfileUseCase
 
-Responsabilidade:
-- Orquestrar a remoção do Profile atual.
-- Verificar existência antes de deletar.
-- Não publica Domain Event porque a limpeza de chunks no PGVector
-  é feita diretamente pelo worker-perfil ao receber o próximo
-  ProfileUpdated — não existe fluxo de "deletar chunks sem reindexar".
-
-Decisão de domínio:
-- Deletar o Profile não invalida Analyses existentes.
-  As Analyses têm ciclo de vida independente.
-- Após deletar, o usuário precisa submeter um novo perfil antes
-  de iniciar novas análises — GetProfileUseCase retornará
-  ProfileNotFoundError até que um novo perfil seja cadastrado.
+Publica ProfileDeleted após remoção — worker_profile limpa
+os chunks do PGVector evitando registros órfãos.
 """
 
 from __future__ import annotations
-from src.application.dto.delete_profile_dto import DeleteProfileOutput
+
+import logging
+from dataclasses import dataclass
+
+from src.domain.events import ProfileDeleted
 from src.domain.ports.profile_repository import ProfileRepository
+from src.domain.ports.event_publisher import EventPublisher
 from src.application.get_profile import ProfileNotFoundError
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class DeleteProfileOutput:
+    profile_id: str
+    deleted:    bool
+
 
 class DeleteProfileUseCase:
 
-    def __init__(self, profile_repository: ProfileRepository) -> None:
+    def __init__(
+        self,
+        profile_repository: ProfileRepository,
+        event_publisher:    EventPublisher,
+    ) -> None:
         self._profile_repository = profile_repository
+        self._event_publisher    = event_publisher
 
     async def execute(self) -> DeleteProfileOutput:
         """
-        Remove o Profile atual do sistema.
+        Remove o Profile e publica ProfileDeleted para limpeza do PGVector.
 
         Fluxo:
             1. Busca o Profile atual
             2. Lança ProfileNotFoundError se não existe
             3. Deleta do banco
-
-        Não publica evento — chunks no PGVector permanecem até
-        a próxima submissão de perfil, quando o worker-perfil
-        executa o fluxo always fresh e os substitui.
+            4. Publica ProfileDeleted → worker_profile remove chunks do PGVector
         """
         profile = await self._profile_repository.find_current()
 
         if profile is None:
-            raise ProfileNotFoundError(
-                "Nenhum perfil cadastrado para remover."
-            )
+            raise ProfileNotFoundError("Nenhum perfil cadastrado para remover.")
+
+        profile_id = str(profile.id)
 
         await self._profile_repository.delete(profile.id)
 
-        return DeleteProfileOutput(
-            profile_id=str(profile.id),
-            deleted=True,
+        # Publica ProfileDeleted — worker_profile limpa PGVector
+        await self._event_publisher.publish_profile_deleted(
+            ProfileDeleted(profile_id=profile_id)
         )
+
+        logger.info("Profile deletado | profile_id=%s", profile_id)
+
+        return DeleteProfileOutput(profile_id=profile_id, deleted=True)

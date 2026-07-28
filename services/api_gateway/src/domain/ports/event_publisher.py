@@ -22,6 +22,8 @@ from src.domain.events import (
     JobDeleted,
     ProfileUpdated,
     ProfileIndexed,
+    ProfileAppended,
+    ProfileDeleted
 )
 
 
@@ -51,7 +53,7 @@ class EventPublisher(ABC):
     @abstractmethod
     async def publish_job_created(self, event: JobCreated) -> None:
         """
-        Publica o evento JobCreated na fila SQS fila-vagas.
+        Publica o evento JobCreated na fila SQS queue-jobs.
 
         Acionado após o cadastro bem-sucedido de uma nova Job.
         O worker-vagas consome este evento para iniciar o processo
@@ -61,7 +63,7 @@ class EventPublisher(ABC):
     @abstractmethod
     async def publish_job_deleted(self, event: JobDeleted) -> None:
         """
-        Publica o evento JobDeleted na fila SQS fila-vagas.
+        Publica o evento JobDeleted na fila SQS queue-jobs.
 
         Acionado após a remoção de uma Job pelo usuário.
         O worker-vagas consome este evento para limpar os chunks
@@ -73,11 +75,25 @@ class EventPublisher(ABC):
     @abstractmethod
     async def publish_profile_updated(self, event: ProfileUpdated) -> None:
         """
-        Publica o evento ProfileUpdated na fila SQS fila-perfil.
+        Publica o evento ProfileUpdated na fila SQS queue-profile.
 
         Acionado após criação ou atualização do perfil pelo usuário.
         O worker-perfil consome este evento para executar o fluxo
         always fresh: limpar chunks anteriores e reindexar o novo texto.
+        """
+
+    @abstractmethod
+    async def publish_profile_appended(self, event: ProfileAppended) -> None:
+        """
+        Publica ProfileAppended → queue-profile.
+        Worker_profile reindexo com texto completo (anterior + novo).
+        """
+ 
+    @abstractmethod
+    async def publish_profile_deleted(self, event: ProfileDeleted) -> None:
+        """
+        Publica ProfileDeleted → queue-profile.
+        Worker_profile remove chunks do PGVector — evita órfãos.
         """
 
     @abstractmethod
