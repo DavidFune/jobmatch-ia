@@ -22,25 +22,6 @@ from src.infrastructure.llm.ollama_llm_adapter import OllamaLLMAdapter
 
 router = APIRouter(prefix="/analyze", tags=["analyze"])
 
-
-# ── Dependency factories ───────────────────────────────────────────────────────
-
-def get_analysis_repository(session: AsyncSession = Depends(get_session)):
-    return SQLAlchemyAnalysisRepository(session)
-
-
-def get_vector_search(session: AsyncSession = Depends(get_session)):
-    return PGVectorSearchAdapter(session)
-
-
-def get_embedding_adapter():
-    return OllamaEmbeddingAdapter()
-
-
-def get_llm_adapter():
-    return OllamaLLMAdapter()
-
-
 # ── Endpoint ──────────────────────────────────────────────────────────────────
 
 @router.post(
@@ -55,10 +36,7 @@ def get_llm_adapter():
 )
 async def analyze_job(
     body:                AnalyzeJobRequest,
-    analysis_repository: SQLAlchemyAnalysisRepository = Depends(get_analysis_repository),
-    vector_search:       PGVectorSearchAdapter         = Depends(get_vector_search),
-    embedding_adapter:   OllamaEmbeddingAdapter        = Depends(get_embedding_adapter),
-    llm_adapter:         OllamaLLMAdapter              = Depends(get_llm_adapter),
+    session: AsyncSession = Depends(get_session),
 ) -> AnalyzeJobResponse:
     """
     Analisa a compatibilidade entre uma vaga e o perfil do candidato.
@@ -74,10 +52,10 @@ async def analyze_job(
     - Profile deve estar com status INDEXED (worker_profile concluiu)
     """
     use_case = AnalyzeJobUseCase(
-        analysis_repository=analysis_repository,
-        vector_search=vector_search,
-        llm_port=llm_adapter,
-        embedding_port=embedding_adapter,
+        analysis_repository=SQLAlchemyAnalysisRepository(session),
+        vector_search=PGVectorSearchAdapter(session),
+        llm_port=OllamaEmbeddingAdapter(),
+        embedding_port=OllamaLLMAdapter(),
     )
 
     output = await use_case.execute(AnalyzeJobInput(
