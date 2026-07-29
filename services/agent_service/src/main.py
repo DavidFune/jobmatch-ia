@@ -14,7 +14,7 @@ from fastapi import FastAPI
 load_dotenv()
 
 from src.api.exception_handlers import register_exception_handlers
-from src.api.routers import analyze
+from src.api.routers import analyze, chat
 
 logging.basicConfig(
     level=logging.INFO,
@@ -36,12 +36,13 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="JobMatch AI — Agent Service",
     version="0.1.0",
-    description="Serviço de análise de compatibilidade entre vagas e perfil profissional.",
+    description="Serviço de análise e conversação do JobMatch AI.",
     lifespan=lifespan,
 )
 
 register_exception_handlers(app)
 app.include_router(analyze.router)
+app.include_router(chat.router)
 
 
 @app.get("/health", tags=["health"])
