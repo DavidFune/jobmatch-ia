@@ -30,3 +30,35 @@ Extraia APENAS o novo conteúdo a ser adicionado ao perfil.
 - Retorne APENAS o novo conteúdo, sem explicações adicionais.
 
 Novo conteúdo:"""
+
+
+# ── Prompts de extração - Jobs nodes───────────────────────────────────────────────────────
+
+_EXTRACT_JOB_PROMPT = """Você é um assistente especializado em carreiras.
+O usuário quer cadastrar uma vaga de emprego para análise de compatibilidade.
+
+Mensagem do usuário:
+{message}
+
+Extraia as informações da vaga e retorne APENAS um JSON válido no formato:
+{{
+  "company": "nome da empresa (use 'Não informado' se não mencionado)",
+  "title":   "título da vaga (use 'Não informado' se não mencionado)",
+  "text":    "descrição completa da vaga"
+}}
+
+Não inclua explicações, apenas o JSON.
+
+JSON:"""
+
+
+_EXTRACT_JOB_INDEX_PROMPT = """O usuário quer saber o status de uma vaga específica.
+Ele tem as seguintes vagas cadastradas nesta sessão:
+{job_list}
+
+Mensagem do usuário: {message}
+
+Identifique qual vaga o usuário está se referindo e retorne APENAS o índice (0, 1, 2...)
+da vaga na lista acima. Se não for possível identificar, retorne -1.
+
+Índice:"""
