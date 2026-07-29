@@ -79,6 +79,18 @@ CREATE TABLE IF NOT EXISTS analyses (
     details        JSONB        NOT NULL DEFAULT '{}'::jsonb,
     created_at     TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
+-- ── Chat session by profile ──────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS chat_sessions (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    session_id  VARCHAR(255) UNIQUE NOT NULL,
+    profile_id  UUID,
+    job_ids     JSONB NOT NULL DEFAULT '[]',
+    last_analysis JSONB,
+    messages    JSONB NOT NULL DEFAULT '[]',
+    created_at  TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at  TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
 
 -- ── Índices relacionais ───────────────────────────────────────────────────────
 
@@ -91,6 +103,7 @@ CREATE INDEX IF NOT EXISTS idx_profile_chunks_cat ON profile_chunks(category);
 CREATE INDEX IF NOT EXISTS idx_analyses_job_id    ON analyses(job_id);
 CREATE INDEX IF NOT EXISTS idx_analyses_profile_id ON analyses(profile_id);
 CREATE INDEX IF NOT EXISTS idx_analyses_score     ON analyses(score DESC);
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_session_id ON chat_sessions(session_id);
 
 -- ── Índices vetoriais (IVFFlat) ───────────────────────────────────────────────
 -- IVFFlat requer dados para calcular as listas (lists).
