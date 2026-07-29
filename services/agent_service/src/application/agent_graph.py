@@ -3,9 +3,10 @@ Agente LangGraph — orquestra o fluxo conversacional do JobMatch AI.
 
 Etapa 1: classify_intent + format_response
 Etapa 2: node_add_profile + node_append_profile + node_delete_profile
-Etapa 3: node_add_job + node_status ← ATUAL
+Etapa 3: node_add_job + node_status
+Etapa 4: node_analyze ← ATUAL
 
-Fluxo:
+Fluxo completo:
     START
       ↓
     classify_intent
@@ -16,7 +17,7 @@ Fluxo:
       ├── delete_profile → node_delete_profile
       ├── add_job        → node_add_job
       ├── status         → node_status
-      ├── analyze        → format_response (Etapa 4)
+      ├── analyze        → node_analyze
       └── unknown        → format_response
                                ↓ (todos convergem)
                           format_response
@@ -28,9 +29,11 @@ from __future__ import annotations
 
 import logging
 import os
+from functools import partial
 
 from langchain_ollama.llms import OllamaLLM
 from langgraph.graph import StateGraph, START, END
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.session import AgentState
 from src.application.nodes.profile_nodes import (
@@ -42,6 +45,7 @@ from src.application.nodes.job_nodes import (
     node_add_job,
     node_status,
 )
+from src.application.nodes.analyze_nodes import node_analyze
 
 logger = logging.getLogger(__name__)
 
@@ -105,9 +109,10 @@ Instruções por intenção:
 - append_profile: confirme o que foi adicionado e que o perfil está sendo reindexado
 - delete_profile: confirme a exclusão e sugira cadastrar um novo perfil quando quiser
 - add_job:        confirme o recebimento da vaga (company + title) e que está sendo indexada
-- analyze:        apresente o score (0-100), a recomendação e os gaps principais de forma clara
+- analyze:        apresente o score (0-100), recomendação (prioritize/apply/do_not_apply)
+                  e os gaps principais de forma clara e construtiva
 - status:         informe o status atual do perfil e das vagas de forma objetiva
-- unknown:        explique brevemente o que você pode fazer e peça para reformular
+- unknown:        explique o que você pode fazer e peça para reformular
 
 Se houver erro, explique de forma amigável o que aconteceu e o que o usuário pode fazer.
 
@@ -188,7 +193,7 @@ def route_intent(state: AgentState) -> str:
         "delete_profile": "node_delete_profile",
         "add_job":        "node_add_job",
         "status":         "node_status",
-        "analyze":        "format_response",   # Etapa 4
+        "analyze":        "node_analyze",
         "unknown":        "format_response",
     }
     intent = state.get("intent", "unknown")
@@ -197,9 +202,21 @@ def route_intent(state: AgentState) -> str:
     return dest
 
 
-# ── Construção do grafo ───────────────────────────────────────────────────────
+# ── Factory do grafo ──────────────────────────────────────────────────────────
 
-def build_agent_graph():
+def build_agent_graph(session: AsyncSession):
+    """
+    Constrói e compila o grafo LangGraph com a sessão injetada.
+
+    A sessão é necessária para o node_analyze que chama
+    o AnalyzeJobUseCase diretamente (mesmo serviço).
+
+    Chamado a cada requisição no ChatUseCase para garantir
+    que a sessão está fresca — mesmo padrão dos workers.
+    """
+    # node_analyze precisa da sessão — usa partial para injetar
+    analyze_with_session = partial(node_analyze, session=session)
+
     graph = StateGraph(AgentState)
 
     # Nós base
@@ -215,23 +232,24 @@ def build_agent_graph():
     graph.add_node("node_add_job", node_add_job)
     graph.add_node("node_status",  node_status)
 
+    # Nó de análise — Etapa 4
+    graph.add_node("node_analyze", analyze_with_session)
+
     # Arestas
     graph.add_edge(START, "classify_intent")
     graph.add_conditional_edges("classify_intent", route_intent)
 
-    # Todos os nós convergem para format_response
+    # Todos os nós de ação convergem para format_response
     for node in [
         "node_add_profile",
         "node_append_profile",
         "node_delete_profile",
         "node_add_job",
         "node_status",
+        "node_analyze",
     ]:
         graph.add_edge(node, "format_response")
 
     graph.add_edge("format_response", END)
 
     return graph.compile()
-
-
-agent_graph = build_agent_graph()
