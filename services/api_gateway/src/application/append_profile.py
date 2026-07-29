@@ -3,7 +3,7 @@ Application Service — Use Case: AppendProfileUseCase
 
 Responsabilidade:
 - Concatenar novo conteúdo ao texto existente do Profile.
-- Reindexar o perfil completo (always fresh) via ProfileAppended.
+- Reindexar o perfil completo (always fresh) via ProfileUpdated.
 
 Diferença do UpdateProfileUseCase:
 - UpdateProfile substitui o texto integralmente
@@ -18,7 +18,7 @@ import logging
 from dataclasses import dataclass
 
 from src.domain.profile import Profile, ProfileError
-from src.domain.events import ProfileAppended, ProfileUpdated
+from src.domain.events import ProfileUpdated
 from src.domain.ports.profile_repository import ProfileRepository
 from src.domain.ports.event_publisher import EventPublisher
 
@@ -99,12 +99,12 @@ class AppendProfileUseCase:
         existing.update(new_text=merged_text)
         await self._profile_repository.save(existing)
 
-        # Publica ProfileAppended — carrega texto completo para o worker
-        await self._event_publisher.publish_profile_appended(
-            ProfileAppended(
+        # Publica ProfileUpdated — carrega texto completo para o worker
+
+        await self._event_publisher.publish_profile_updated(
+            ProfileUpdated(
                 profile_id=str(existing.id),
-                profile_text=merged_text,          # worker reindexo tudo
-                appended_text=input_data.text.strip(),  # só o novo — auditoria
+                profile_text=merged_text,    # worker reindexo tudo
             )
         )
 

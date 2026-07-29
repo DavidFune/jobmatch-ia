@@ -22,7 +22,6 @@ from src.domain.events import (
     JobDeleted,
     ProfileUpdated,
     ProfileIndexed,
-    ProfileAppended,
     ProfileDeleted
 )
 
@@ -80,13 +79,6 @@ class EventPublisher(ABC):
         Acionado após criação ou atualização do perfil pelo usuário.
         O worker-perfil consome este evento para executar o fluxo
         always fresh: limpar chunks anteriores e reindexar o novo texto.
-        """
-
-    @abstractmethod
-    async def publish_profile_appended(self, event: ProfileAppended) -> None:
-        """
-        Publica ProfileAppended → queue-profile.
-        Worker_profile reindexo com texto completo (anterior + novo).
         """
  
     @abstractmethod

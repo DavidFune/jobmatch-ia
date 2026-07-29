@@ -12,6 +12,7 @@ Ciclo de vida da mensagem:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -20,7 +21,13 @@ import boto3
 from botocore.exceptions import ClientError
 
 from src.application.process_profile import ProcessProfileUseCase
-from src.domain.events import ProfileUpdated, UnknownEventError, deserialize_event
+from src.application.delete_profile_chunks import DeleteProfileChunksUseCase
+from src.domain.events import (
+    ProfileUpdated,
+    ProfileDeleted,
+    UnknownEventError,
+    deserialize_event
+)
 
 logger = logging.getLogger(__name__)
 
@@ -29,14 +36,16 @@ class SQSConsumer:
 
     def __init__(
         self,
-        process_use_case: ProcessProfileUseCase,
-        queue_url:        str,
-        sqs_endpoint:     str | None = None,
-        stop_event=None,
+        process_use_case:      ProcessProfileUseCase,
+        delete_chunks_use_case: DeleteProfileChunksUseCase,
+        queue_url:             str,
+        sqs_endpoint:          str | None = None,
+        stop_event:            asyncio.Event | None = None,
     ) -> None:
-        self._process_use_case = process_use_case
-        self._queue_url        = queue_url
-        self._stop_event       = stop_event
+        self._process_use_case       = process_use_case
+        self._delete_chunks_use_case = delete_chunks_use_case
+        self._queue_url              = queue_url
+        self._stop_event             = stop_event
 
         self._client = boto3.client(
             "sqs",
@@ -84,6 +93,12 @@ class SQSConsumer:
                 await self._process_use_case.execute(
                     profile_id=event.profile_id,
                     profile_text=event.profile_text,
+                )
+
+            elif isinstance(event, ProfileDeleted):
+                # Remove todos os chunks do PGVector — evita órfãos
+                await self._delete_chunks_use_case.execute(
+                    profile_id=event.profile_id,
                 )
 
             self._delete_message(receipt_handle)

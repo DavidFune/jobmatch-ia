@@ -28,6 +28,7 @@ from src.infrastructure.repositories.sqlalchemy.pgvector_profile_chunk_repositor
 from src.infrastructure.embeddings.ollama_embedding_adapter import OllamaEmbeddingAdapter
 from src.infrastructure.repositories.sqs.sqs_event_publisher import SQSEventPublisher
 from src.application.process_profile import ProcessProfileUseCase
+from src.application.delete_profile_chunks import DeleteProfileChunksUseCase
 from src.infrastructure.repositories.sqs.sqs_consumer import SQSConsumer
 
 logging.basicConfig(
@@ -87,13 +88,19 @@ async def run() -> None:
                 sqs_endpoint=sqs_endpoint,
                 queue_name=queue_name,
             )
-            use_case = ProcessProfileUseCase(
+            process_use_case = ProcessProfileUseCase(
                 profile_chunk_repository=chunk_repository,
                 embedding_port=embedding_adapter,
                 event_publisher=event_publisher,
             )
+
+            delete_chunks_use_case = DeleteProfileChunksUseCase(
+                profile_chunk_repository=chunk_repository,
+            )
+
             consumer = SQSConsumer(
-                process_use_case=use_case,
+                process_use_case=process_use_case,
+                delete_chunks_use_case=delete_chunks_use_case,
                 queue_url=queue_url,
                 sqs_endpoint=sqs_endpoint,
                 stop_event=stop,

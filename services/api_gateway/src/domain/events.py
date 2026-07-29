@@ -83,19 +83,6 @@ class ProfileUpdated(DomainEvent):
     profile_text: str = ""
 
 @dataclass(frozen=True)
-class ProfileAppended(DomainEvent):
-    """
-    Worker_profile executa always fresh com texto completo (anterior + novo).
-    Usado quando o usuário incrementa o perfil sem substituir tudo.
- 
-    profile_text:  texto COMPLETO (anterior + novo) — worker reindexo tudo
-    appended_text: só o trecho novo — para auditoria e display no Gradio
-    """
-    profile_id:    str = ""
-    profile_text:  str = ""  # texto completo para o worker
-    appended_text: str = ""  # só o incremento para auditoria
-
-@dataclass(frozen=True)
 class ProfileDeleted(DomainEvent):
     """
     Worker_profile remove todos os chunks do perfil do PGVector.
@@ -179,7 +166,6 @@ _REGISTRY: dict[str, type[DomainEvent]] = {
     "JobCreated":       JobCreated,
     "JobDeleted":       JobDeleted,
     "ProfileUpdated":   ProfileUpdated,
-    "ProfileAppended": ProfileAppended,
     "ProfileDeleted":  ProfileDeleted,
     #Consumer
     "ProfileIndexed":   ProfileIndexed,

@@ -30,7 +30,17 @@ class ProfileUpdated:
     profile_text: str
     event_id:     UUID = field(default_factory=UUID.new)
     occurred_at:  datetime  = field(default_factory=utc_now)
-
+ 
+@dataclass(frozen=True)
+class ProfileDeleted:
+    """
+    Perfil foi deletado pelo usuário.
+    Worker remove todos os chunks do PGVector — evita órfãos.
+    """
+    profile_id:  UUID
+    event_id:    UUID = field(default_factory=UUID.new)
+    occurred_at: datetime  = field(default_factory=utc_now)
+ 
 
 @dataclass(frozen=True)
 class ProfileIndexed:

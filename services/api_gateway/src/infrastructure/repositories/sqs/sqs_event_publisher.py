@@ -19,7 +19,6 @@ from src.domain.events import (
     JobCreated,
     JobDeleted,
     ProfileUpdated,
-    ProfileAppended,
     ProfileDeleted,
     ProfileIndexed,
     serialize_event,
@@ -104,10 +103,6 @@ class SQSEventPublisher(EventPublisher):
 
     async def publish_profile_updated(self, event: ProfileUpdated) -> None:
         """Substituição completa do perfil — always fresh total."""
-        self._publish(self._queue_profile_url, serialize_event(event))
-
-    async def publish_profile_appended(self, event: ProfileAppended) -> None:
-        """Incremento do perfil — always fresh com texto completo."""
         self._publish(self._queue_profile_url, serialize_event(event))
 
     async def publish_profile_deleted(self, event: ProfileDeleted) -> None:
