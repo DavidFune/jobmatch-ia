@@ -33,7 +33,6 @@ from src.application.update_profile import UpdateProfileInput, UpdateProfileUseC
 from src.infrastructure.repositories.sqlalchemy.database import get_session
 from src.infrastructure.repositories.sqs.sqs_event_publisher import SQSEventPublisher
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_profile_repository import SQLAlchemyProfileRepository
-from src.api.routers.halpers import decoder_text
 router = APIRouter(prefix="/profile", tags=["profile"])
 
 
@@ -68,10 +67,8 @@ async def update_profile(
     O campo is_new_profile indica se foi criação (True) ou atualização (False).
     """
     use_case = UpdateProfileUseCase(repository, publisher)
-    
-    text = decoder_text(body.text)
-    
-    output   = await use_case.execute(UpdateProfileInput(text=text))
+        
+    output   = await use_case.execute(UpdateProfileInput(text=body.text))
     return UpdateProfileResponse(
         profile_id=output.profile_id,
         status=output.status,
