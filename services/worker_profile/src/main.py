@@ -55,7 +55,7 @@ async def run() -> None:
     # ── SQS ───────────────────────────────────────────────────────────────────
     import boto3
     sqs_endpoint = os.getenv("SQS_ENDPOINT")
-    queue_name   = os.getenv("QUEUE_NAME", "fila-perfil")
+    queue_name   = os.getenv("QUEUE_PROFILE")
 
     sqs_client = boto3.client(
         "sqs",

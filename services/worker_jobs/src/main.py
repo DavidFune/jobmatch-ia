@@ -25,14 +25,13 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from src.infrastructure.repositories.sqlalchemy.database import get_session_factory
-from src.infrastructure.repositories.sqlalchemy.job_repository import SQLAlchemyJobRepository
 from src.infrastructure.repositories.sqlalchemy.pgvector_job_chunk_repository import PGVectorJobChunkRepository
 from src.infrastructure.embeddings.ollama_embedding_adapter import OllamaEmbeddingAdapter
 from src.infrastructure.embeddings.openai_embedding_adapter import OpenAIEmbeddingAdapter
 from src.application.process_job import ProcessJobUseCase
 from src.application.delete_job_chunks import DeleteJobChunksUseCase
 from src.infrastructure.sqs.sqs_consumer import SQSConsumer
-
+from src.infrastructure.sqs.sqs_publisher import SQSPublisher
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -85,16 +84,20 @@ async def run() -> None:
     async def run_consumer() -> None:
         while True:
             async with session_factory() as session:
-                job_repository   = SQLAlchemyJobRepository(session)
                 chunk_repository = PGVectorJobChunkRepository(session)
 
+                publisher = SQSPublisher(
+                    sqs_endpoint=sqs_endpoint,   
+                )
+
                 process_use_case = ProcessJobUseCase(
-                    job_repository=job_repository,
                     job_chunk_repository=chunk_repository,
                     embedding_port=embedding_adapter,
+                    event_publisher=publisher
                 )
                 delete_use_case = DeleteJobChunksUseCase(
                     job_chunk_repository=chunk_repository,
+                    event_publisher=publisher
                 )
 
                 consumer = SQSConsumer(

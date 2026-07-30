@@ -41,6 +41,35 @@ class AnalyzeJobResponse(BaseModel):
     gaps:           list[GapResponse]
     details:        dict
 
+# ── Chat schemas ──────────────────────────────────────────────────────────────
+ 
+class ChatRequest(BaseModel):
+    """
+    Corpo da requisição POST /agent/chat.
+    O Gradio gera um session_id UUID por conversa e reutiliza em todos os turnos.
+    """
+    session_id: str = Field(
+        ...,
+        description="ID único da sessão — gerado pelo Gradio na primeira mensagem"
+    )
+    message: str = Field(
+        ...,
+        min_length=1,
+        description="Mensagem do usuário em linguagem natural",
+    )
+ 
+ 
+class ChatResponse(BaseModel):
+    """
+    Resposta de POST /agent/chat.
+    Inclui a resposta do agente + metadados da sessão para o Gradio atualizar o estado.
+    """
+    session_id:   str
+    response:     str
+    intent:       str | None = None   # intenção classificada — útil para debug
+    profile_id:   str | None = None   # UUID do perfil atual da sessão
+    job_count:    int        = 0      # número de vagas cadastradas na sessão
+    has_analysis: bool       = False  # se há análise disponível para follow-up
 
 # ── Error ─────────────────────────────────────────────────────────────────────
 
