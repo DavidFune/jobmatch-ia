@@ -104,6 +104,7 @@ class SQSConsumer:
                 body.get("type"), body.get("event_id"),
             )
 
+            print('EVENT: ', event)
             if isinstance(event, JobIndexed):
                 await self._mark_job_indexed.execute(
                     job_id=event.job_id,

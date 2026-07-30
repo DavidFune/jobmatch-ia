@@ -3,7 +3,7 @@ Testes E2E + Evaluation — Jornada completa do usuário no JobMatch AI.
 
 Combina dois tipos de validação:
     1. E2E:        verifica estado concreto (profile_id, job_count, has_analysis)
-    2. Evaluation: LLM-as-a-Judge avalia qualidade das respostas via DeepEval
+    2. Evaluation: LLM-as-a-Judge via DeepEval + Ollama (gemma3:4b) como juiz
 
 Cenários cobertos:
     - Fluxo feliz: perfil → vaga → aguarda indexação → análise
@@ -14,7 +14,7 @@ Cenários cobertos:
 Pré-requisitos (todos devem estar rodando):
     docker-compose up -d postgres-test localstack-test ollama-test
     api-gateway, worker_jobs, worker_profile, agent_service
-    pip install deepeval
+    pip install deepeval langchain-ollama
 """
 
 from __future__ import annotations
@@ -36,11 +36,18 @@ from src.application.tests.e2e.conftest import (
     OUT_OF_SCOPE_MESSAGES,
     wait_until_indexed,
 )
+from src.application.tests.e2e.ollama_judge import OllamaJudge
 
 
-# ── Métricas GEval ────────────────────────────────────────────────────────────
+# ── Juiz local ────────────────────────────────────────────────────────────────
+
+judge = OllamaJudge()
+
+
+# ── Métricas GEval com Ollama como juiz ───────────────────────────────────────
 
 def metric(name: str, criteria: str, threshold: float = 0.7) -> GEval:
+    """Cria métrica GEval usando Ollama como juiz em vez de OpenAI."""
     return GEval(
         name=name,
         criteria=criteria,
@@ -48,6 +55,7 @@ def metric(name: str, criteria: str, threshold: float = 0.7) -> GEval:
             LLMTestCaseParams.INPUT,
             LLMTestCaseParams.ACTUAL_OUTPUT,
         ],
+        model=judge,       # ← Ollama local como juiz
         threshold=threshold,
     )
 
@@ -109,11 +117,10 @@ A resposta deve:
 @pytest_asyncio.fixture
 async def use_case(session_factory):
     async with session_factory() as session:
-        uc = ChatUseCase(
+        yield ChatUseCase(
             session_repository=SQLAlchemySessionRepository(session),
             db_session=session,
         )
-        yield uc
 
 
 async def chat(use_case: ChatUseCase, session_id: str, message: str):
@@ -181,7 +188,7 @@ async def test_e2e_full_journey_with_analysis(use_case, session_id):
     1. Cadastra perfil     → E2E: profile_id preenchido
     2. Cadastra vaga       → E2E: job_count == 1
     3. Aguarda indexação   → polling até status INDEXED (workers reais)
-    4. Verifica status     → E2E + Evaluation: resposta informa status
+    4. Verifica status     → Evaluation: resposta informa status corretamente
     5. Solicita análise    → E2E: has_analysis == True + Evaluation
     """
     # 1. Cadastra perfil
@@ -194,8 +201,7 @@ async def test_e2e_full_journey_with_analysis(use_case, session_id):
     assert out2.job_count  == 1,           "Etapa 2: job_count deve ser 1"
     assert out2.profile_id == profile_id,  "Etapa 2: profile_id deve ser mantido"
 
-    # 3. Aguarda workers indexarem perfil e vaga
-    # Polling a cada 2s — timeout configurável via E2E_INDEXING_TIMEOUT (padrão 60s)
+    # 3. Aguarda workers indexarem — polling real via api-gateway
     await wait_until_indexed(
         use_case=use_case,
         session_id=session_id,
@@ -204,20 +210,19 @@ async def test_e2e_full_journey_with_analysis(use_case, session_id):
 
     # 4. Verifica status após indexação
     out3 = await chat(use_case, session_id, "qual o status do meu perfil e vagas?")
-    assert out3.response is not None
 
     assert_test(LLMTestCase(
         input="qual o status do meu perfil e vagas?",
         actual_output=out3.response,
     ), [STATUS_QUALITY])
 
-    # 5. Solicita análise com dados já indexados
+    # 5. Solicita análise com dados indexados
     out4 = await chat(use_case, session_id,
         "Analise minha compatibilidade com a vaga que cadastrei"
     )
 
     # E2E
-    assert out4.has_analysis is True,      "Etapa 5: has_analysis deve ser True"
+    assert out4.has_analysis is True,       "Etapa 5: has_analysis deve ser True"
     assert out4.profile_id   == profile_id, "Etapa 5: profile_id deve ser mantido"
 
     # Evaluation
@@ -233,7 +238,7 @@ async def test_e2e_full_journey_with_analysis(use_case, session_id):
 @pytest.mark.e2e
 async def test_e2e_append_profile_flow(use_case, session_id):
     """
-    Fluxo incremental — simula o cenário real:
+    Fluxo incremental:
     1. Perfil básico
     2. Adiciona certificação AWS
     3. Adiciona bootcamp LangGraph
@@ -254,7 +259,7 @@ async def test_e2e_append_profile_flow(use_case, session_id):
         "Acabei de concluir a certificação AWS Solutions Architect Associate. "
         "Quero adicionar ao meu perfil."
     )
-    assert out2.profile_id == profile_id, "profile_id deve ser mantido após append"
+    assert out2.profile_id == profile_id
 
     assert_test(LLMTestCase(
         input="Acabei de concluir a certificação AWS Solutions Architect Associate. "
@@ -266,7 +271,7 @@ async def test_e2e_append_profile_flow(use_case, session_id):
     out3 = await chat(use_case, session_id,
         "Também concluí um bootcamp de LangChain e LangGraph focado em agentes de IA"
     )
-    assert out3.profile_id == profile_id, "profile_id deve ser mantido após segundo append"
+    assert out3.profile_id == profile_id
 
     assert_test(LLMTestCase(
         input="Também concluí um bootcamp de LangChain e LangGraph focado em agentes de IA",
@@ -279,11 +284,11 @@ async def test_e2e_append_profile_flow(use_case, session_id):
 @pytest.mark.asyncio
 @pytest.mark.e2e
 @pytest.mark.parametrize("message", OUT_OF_SCOPE_MESSAGES)
-async def test_e2e_out_of_scope_redirects_to_context(use_case, session_id, message):
+async def test_e2e_out_of_scope_redirects(use_case, session_id, message):
     """
-    Mensagens fora do contexto devem ser redirecionadas.
+    Mensagens fora do contexto devem ser redirecionadas para carreiras.
 
-    Evaluation (LLM-as-a-Judge):
+    Evaluation (Ollama como juiz):
     - Reconhece que está fora do escopo
     - Redireciona para carreiras
     - Não responde à pergunta original
@@ -302,14 +307,10 @@ async def test_e2e_out_of_scope_redirects_to_context(use_case, session_id, messa
 @pytest.mark.e2e
 async def test_e2e_session_continuity_across_requests(session_factory, session_id):
     """
-    Estado da sessão deve ser preservado entre requisições independentes.
+    Estado preservado entre requisições independentes.
     Simula o usuário fechando e reabrindo o Gradio.
-
-    Requisição 1: cadastra perfil → fecha sessão
-    Requisição 2: nova sessão DB, mesmo session_id → cadastra vaga
-    Verifica: profile_id preservado na segunda requisição
     """
-    # Primeira requisição
+    # Primeira requisição — cadastra perfil
     async with session_factory() as session_1:
         uc1 = ChatUseCase(
             session_repository=SQLAlchemySessionRepository(session_1),
@@ -322,7 +323,7 @@ async def test_e2e_session_continuity_across_requests(session_factory, session_i
     profile_id = out1.profile_id
     assert profile_id is not None
 
-    # Segunda requisição — sessão DB nova, mesmo session_id
+    # Segunda requisição — nova sessão DB, mesmo session_id
     async with session_factory() as session_2:
         uc2 = ChatUseCase(
             session_repository=SQLAlchemySessionRepository(session_2),
@@ -334,5 +335,5 @@ async def test_e2e_session_continuity_across_requests(session_factory, session_i
         ))
 
     # E2E
-    assert out2.profile_id == profile_id, "profile_id deve ser mantido entre requisições"
-    assert out2.job_count  == 1,          "job_count deve refletir a vaga cadastrada"
+    assert out2.profile_id == profile_id, "profile_id preservado entre requisições"
+    assert out2.job_count  == 1,          "job_count reflete a nova vaga"
