@@ -34,8 +34,6 @@ from src.infrastructure.repositories.sqlalchemy.sqlalchemy_job_repository import
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_profile_repository import ProfileModel
 from src.infrastructure.tests.conftest import (
     TEST_SQS_ENDPOINT,
-    TEST_QUEUE_JOBS,
-    TEST_QUEUE_PROFILE,
     receive_messages,
     insert_job,
     insert_profile,

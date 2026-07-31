@@ -38,8 +38,8 @@ TEST_DATABASE_URL = os.getenv(
 
 # LocalStack de teste — porta 4567
 TEST_SQS_ENDPOINT = os.getenv("TEST_SQS_ENDPOINT", "http://localhost:4567")
-TEST_QUEUE_JOBS   = os.getenv("TEST_QUEUE_JOBS",    "queue-jobs-test")
-TEST_QUEUE_PROFILE = os.getenv("TEST_QUEUE_PROFILE", "queue-profile-test")
+TEST_QUEUE_JOBS   = os.getenv("TEST_QUEUE_JOBS_URL",    "queue-jobs-test")
+TEST_QUEUE_PROFILE = os.getenv("TEST_QUEUE_PROFILE_URL", "queue-profile-test")
 
 
 # ── Engine e session factory ──────────────────────────────────────────────────
@@ -100,15 +100,14 @@ def sqs_client():
         aws_secret_access_key="test",
     )
 
-
 @pytest.fixture(scope="session")
-def queue_urls(sqs_client) -> dict[str, str]:
+def queue_urls() -> dict[str, str]:
     """
     Resolve e cacheia as URLs das filas de teste.
     """
     return {
-        "jobs":    sqs_client.get_queue_url(QueueName=TEST_QUEUE_JOBS)["QueueUrl"],
-        "profile": sqs_client.get_queue_url(QueueName=TEST_QUEUE_PROFILE)["QueueUrl"],
+        "jobs": TEST_QUEUE_JOBS,
+        "profile": TEST_QUEUE_PROFILE,
     }
 
 

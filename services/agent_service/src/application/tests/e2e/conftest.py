@@ -18,12 +18,12 @@ import os
 import uuid
 
 import pytest
-import pytest_asyncio
 from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-load_dotenv(".env.test", override=True)
+#load_dotenv(".env.test", override=True)
+load_dotenv()
 
 TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL",
