@@ -72,11 +72,11 @@ async def delete_use_case(chunk_repository, event_publisher):
 
 
 @pytest_asyncio.fixture
-async def consumer(process_use_case, delete_use_case, queue_url):
+async def consumer(process_use_case, delete_use_case):
     return SQSConsumer(
         process_job_use_case=process_use_case,
         delete_job_chunks_use_case=delete_use_case,
-        queue_url=queue_url,
+        queue_url=TEST_QUEUE_JOBS,
         sqs_endpoint=TEST_SQS_ENDPOINT,
     )
 
@@ -86,7 +86,7 @@ async def consumer(process_use_case, delete_use_case, queue_url):
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_consumer_processes_job_created_and_indexes(
-    consumer, db_session, sqs_client, queue_url
+    consumer, db_session, sqs_client
 ):
     """
     Fluxo completo:
@@ -100,7 +100,7 @@ async def test_consumer_processes_job_created_and_indexes(
     await insert_job(db_session, job_id)
 
     # Publica evento na fila
-    publish_job_created(sqs_client, queue_url, job_id, JOB_TEXT)
+    publish_job_created(sqs_client, job_id, JOB_TEXT)
 
     # Consumer processa uma rodada de polling
     await consumer._poll()
@@ -108,7 +108,7 @@ async def test_consumer_processes_job_created_and_indexes(
     # Verifica status no fila
 
     response = sqs_client.receive_message(
-        QueueUrl=queue_url,
+        QueueUrl=TEST_GATEWAY_JOBS,
         MaxNumberOfMessages=1,
         WaitTimeSeconds=3,
     )
@@ -134,7 +134,7 @@ async def test_consumer_processes_job_created_and_indexes(
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_consumer_chunks_have_correct_types(
-    consumer, db_session, sqs_client, queue_url
+    consumer, db_session, sqs_client
 ):
     """
     Chunks gerados devem conter os três tipos semânticos.
@@ -142,7 +142,7 @@ async def test_consumer_chunks_have_correct_types(
     """
     job_id = UUID.new()
     await insert_job(db_session, job_id)
-    publish_job_created(sqs_client, queue_url, job_id, JOB_TEXT)
+    publish_job_created(sqs_client, job_id, JOB_TEXT)
 
     await consumer._poll()
 
@@ -160,21 +160,21 @@ async def test_consumer_chunks_have_correct_types(
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_consumer_discards_orphan_job_created(
-    consumer, sqs_client, queue_url
+    consumer, sqs_client
 ):
     """
     JobCreated para uma Job que não existe no banco deve ser descartado.
     A mensagem é deletada (JobNotFoundError) sem marcar erro no banco.
     """
     job_id = UUID.new()  # Job não inserida no banco
-    publish_job_created(sqs_client, queue_url, job_id, JOB_TEXT)
+    publish_job_created(sqs_client, job_id, JOB_TEXT)
 
     # Não deve lançar exceção
     await consumer._poll()
 
     # Mensagem deve ter sido deletada (sem retry)
     response = sqs_client.receive_message(
-        QueueUrl=queue_url,
+        QueueUrl=TEST_QUEUE_JOBS,
         MaxNumberOfMessages=1,
         WaitTimeSeconds=2,
     )
@@ -186,7 +186,7 @@ async def test_consumer_discards_orphan_job_created(
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_consumer_processes_job_deleted_removes_chunks(
-    consumer, db_session, sqs_client, queue_url
+    consumer, db_session, sqs_client
 ):
     """
     Fluxo de deleção:
@@ -199,7 +199,7 @@ async def test_consumer_processes_job_deleted_removes_chunks(
     await insert_job(db_session, job_id)
 
     # Indexa a Job primeiro
-    publish_job_created(sqs_client, queue_url, job_id, JOB_TEXT)
+    publish_job_created(sqs_client, job_id, JOB_TEXT)
     await consumer._poll()
 
     # Confirma que chunks existem
@@ -209,7 +209,7 @@ async def test_consumer_processes_job_deleted_removes_chunks(
     assert len(result.scalars().all()) > 0
 
     # Publica JobDeleted
-    publish_job_deleted(sqs_client, queue_url, job_id)
+    publish_job_deleted(sqs_client, job_id)
     await consumer._poll()
 
     # Verifica remoção dos chunks

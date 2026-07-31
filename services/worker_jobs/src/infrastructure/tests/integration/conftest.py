@@ -92,7 +92,7 @@ def purge_queue(sqs_client):
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def publish_job_created(sqs_client, queue_url: str, job_id: UUID, original_text: str) -> None:
+def publish_job_created(sqs_client, job_id: UUID, original_text: str) -> None:
     """Publica um evento JobCreated na fila de teste."""
     event = {
         "type": "JobCreated",
@@ -106,12 +106,12 @@ def publish_job_created(sqs_client, queue_url: str, job_id: UUID, original_text:
         },
     }
     sqs_client.send_message(
-        QueueUrl=queue_url,
+        QueueUrl=TEST_QUEUE_JOBS,
         MessageBody=json.dumps(event),
     )
 
 
-def publish_job_deleted(sqs_client, queue_url, job_id: UUID) -> None:
+def publish_job_deleted(sqs_client, job_id: UUID) -> None:
     """Publica um evento JobDeleted na fila de teste."""
     event = {
         "type": "JobDeleted",
@@ -122,7 +122,7 @@ def publish_job_deleted(sqs_client, queue_url, job_id: UUID) -> None:
         },
     }
     sqs_client.send_message(
-        QueueUrl=queue_url,
+        QueueUrl=TEST_QUEUE_JOBS,
         MessageBody=json.dumps(event),
     )
 
