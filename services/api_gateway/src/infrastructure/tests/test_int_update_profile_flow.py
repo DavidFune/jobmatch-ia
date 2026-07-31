@@ -34,8 +34,8 @@ async def profile_repository(db_session):
 def event_publisher():
     return SQSEventPublisher(
         sqs_endpoint=TEST_SQS_ENDPOINT,
-        queue_jobs_name=TEST_QUEUE_JOBS,
-        queue_profile_name=TEST_QUEUE_PROFILE,
+        queue_jobs_url=TEST_QUEUE_JOBS,
+        queue_profile_url=TEST_QUEUE_PROFILE,
     )
 
 
@@ -50,8 +50,8 @@ async def get_use_case(profile_repository):
 
 
 @pytest_asyncio.fixture
-async def delete_use_case(profile_repository):
-    return DeleteProfileUseCase(profile_repository)
+async def delete_use_case(profile_repository, event_publisher):
+    return DeleteProfileUseCase(profile_repository, event_publisher)
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -288,15 +288,15 @@ async def test_delete_profile_removes_from_database(
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_delete_profile_does_not_publish_event(
+async def test_delete_profile_publishes_profile_deleted_event(
     update_use_case,
     delete_use_case,
     sqs_client,
     queue_urls,
 ):
     """
-    Deleção não deve publicar eventos na fila.
-    Chunks no PGVector são limpos pelo worker na próxima submissão.
+    Deleção do perfil deve publicar ProfileDeleted na fila-perfil.
+    O worker_profile consome e remove os chunks do PGVector.
     """
     await update_use_case.execute(UpdateProfileInput(text="Perfil para deletar"))
     sqs_client.purge_queue(QueueUrl=queue_urls["profile"])
@@ -304,7 +304,11 @@ async def test_delete_profile_does_not_publish_event(
     await delete_use_case.execute()
 
     messages = receive_messages(sqs_client, queue_urls["profile"])
-    assert len(messages) == 0
+    assert len(messages) == 1
+
+    import json
+    event = messages[0]
+    assert event["type"] == "ProfileDeleted"
 
 
 @pytest.mark.asyncio

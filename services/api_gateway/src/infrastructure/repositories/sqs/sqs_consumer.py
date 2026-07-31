@@ -24,7 +24,6 @@ from botocore.exceptions import ClientError
 
 from src.domain.events import (
     JobIndexed,
-    JobChunksDeleted,
     ProfileIndexed,
     UnknownEventError,
     deserialize_event,
@@ -49,16 +48,14 @@ class SQSConsumer:
         mark_job_indexed:    MarkJobIndexedUseCase,
         mark_job_error:      MarkJobErrorUseCase,
         mark_profile_indexed: MarkProfileIndexedUseCase,
-        queue_jobs_url:      str,
-        queue_profile_url:   str,
+        queue_gateway_url:      str,
         sqs_endpoint:        str | None = None,
         stop_event:          asyncio.Event | None = None,
     ) -> None:
         self._mark_job_indexed     = mark_job_indexed
         self._mark_job_error       = mark_job_error
         self._mark_profile_indexed = mark_profile_indexed
-        self._queue_jobs_url       = queue_jobs_url
-        self._queue_profile_url    = queue_profile_url
+        self._queue_gateway_url       = queue_gateway_url
         self._sqs_endpoint         = sqs_endpoint
         self._stop_event           = stop_event
 
@@ -69,8 +66,7 @@ class SQSConsumer:
         if self._stop_event and self._stop_event.is_set():
             return
 
-        await self._poll_queue(self._queue_jobs_url)
-        await self._poll_queue(self._queue_profile_url)
+        await self._poll_queue(self._queue_gateway_url)
 
     async def _poll_queue(self, queue_url: str) -> None:
         try:
@@ -109,8 +105,6 @@ class SQSConsumer:
                     job_id=event.job_id,
                     total_chunks=event.total_chunks,
                 )
-            elif isinstance(event, JobChunksDeleted):
-                logger.info("Chunks removidos | job_id=%s", event.job_id)
             elif isinstance(event, ProfileIndexed):
                 await self._mark_profile_indexed.execute(
                     profile_id=event.profile_id,

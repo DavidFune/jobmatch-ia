@@ -32,6 +32,7 @@ from src.application.process_job import ProcessJobUseCase
 from src.application.delete_job_chunks import DeleteJobChunksUseCase
 from src.infrastructure.sqs.sqs_consumer import SQSConsumer
 from src.infrastructure.sqs.sqs_publisher import SQSPublisher
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -78,37 +79,6 @@ async def run() -> None:
     queue_url = _resolve_queue_url(sqs_client, queue_name)
     logger.info("Fila SQS resolvida: %s", queue_url)
 
-    # ── Consumer com sessão por poll ──────────────────────────────────────────
-    # A sessão é criada por ciclo de poll para evitar transações longas
-    # e garantir que cada mensagem tem sua própria unidade de trabalho.
-    async def run_consumer() -> None:
-        while True:
-            async with session_factory() as session:
-                chunk_repository = PGVectorJobChunkRepository(session)
-
-                publisher = SQSPublisher(
-                    sqs_endpoint=sqs_endpoint,   
-                )
-
-                process_use_case = ProcessJobUseCase(
-                    job_chunk_repository=chunk_repository,
-                    embedding_port=embedding_adapter,
-                    event_publisher=publisher
-                )
-                delete_use_case = DeleteJobChunksUseCase(
-                    job_chunk_repository=chunk_repository,
-                    event_publisher=publisher
-                )
-
-                consumer = SQSConsumer(
-                    process_job_use_case=process_use_case,
-                    delete_job_chunks_use_case=delete_use_case,
-                    queue_url=queue_url,
-                    sqs_endpoint=sqs_endpoint,
-                )
-
-                await consumer._poll()
-
     # ── Graceful shutdown ─────────────────────────────────────────────────────
     loop = asyncio.get_running_loop()
     stop = asyncio.Event()
@@ -122,9 +92,40 @@ async def run() -> None:
 
     logger.info("worker_jobs pronto | fila=%s", queue_name)
 
-    # Roda o consumer até receber sinal de parada
+    # ── Consumer com sessão por poll ──────────────────────────────────────────
+    # A sessão é criada por ciclo de poll para evitar transações longas
+    # e garantir que cada mensagem tem sua própria unidade de trabalho.
     while not stop.is_set():
-        await run_consumer()
+        async with session_factory() as session:
+            chunk_repository = PGVectorJobChunkRepository(session)
+
+            publisher = SQSPublisher(
+                sqs_endpoint=sqs_endpoint,   
+            )
+
+            process_use_case = ProcessJobUseCase(
+                job_chunk_repository=chunk_repository,
+                embedding_port=embedding_adapter,
+                event_publisher=publisher
+            )
+            delete_use_case = DeleteJobChunksUseCase(
+                job_chunk_repository=chunk_repository,
+                event_publisher=publisher
+            )
+
+            consumer = SQSConsumer(
+                process_job_use_case=process_use_case,
+                delete_job_chunks_use_case=delete_use_case,
+                queue_url=queue_url,
+                sqs_endpoint=sqs_endpoint,
+            )
+
+            try:
+                await asyncio.wait_for(consumer._poll(), timeout=25.0)
+            except asyncio.TimeoutError:
+                pass
+            except asyncio.CancelledError:
+                break
 
 
 def main() -> None:

@@ -20,7 +20,6 @@ from src.domain.events import (
     JobDeleted,
     ProfileUpdated,
     ProfileDeleted,
-    ProfileIndexed,
     serialize_event,
 )
 from src.domain.ports.event_publisher import EventPublisher
@@ -36,14 +35,15 @@ class SQSEventPublisher(EventPublisher):
     injeção do endpoint e nomes de fila nos testes de integração.
     Se não fornecidos, lê das variáveis de ambiente.
     """
-
     def __init__(
         self,
         sqs_endpoint: str | None = None,
-        queue_jobs_name: str | None = None,
-        queue_profile_name: str | None = None,
+        queue_jobs_url: str | None = None,
+        queue_profile_url: str | None = None,
     ) -> None:
         endpoint = sqs_endpoint or os.getenv("SQS_ENDPOINT")
+        self._queue_jobs_url = queue_jobs_url
+        self._queue_profile_url = queue_profile_url
 
         self._client = boto3.client(
             "sqs",
@@ -52,24 +52,6 @@ class SQSEventPublisher(EventPublisher):
             aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
             aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
         )
-
-        jobs_name    = queue_jobs_name    or os.getenv("SQS_QUEUE_JOBS",    "queue-jobs")
-        profile_name = queue_profile_name or os.getenv("SQS_QUEUE_PROFILE", "queue-profile")
-
-        self._queue_jobs_url    = self._resolve_queue_url(jobs_name)
-        self._queue_profile_url = self._resolve_queue_url(profile_name)
-
-    def _resolve_queue_url(self, queue_name: str) -> str:
-        try:
-            response = self._client.get_queue_url(QueueName=queue_name)
-            url = response["QueueUrl"]
-            logger.info("Fila SQS resolvida: %s → %s", queue_name, url)
-            return url
-        except ClientError as e:
-            raise RuntimeError(
-                f"Não foi possível resolver a URL da fila '{queue_name}'. "
-                f"Erro: {e}"
-            ) from e
 
     def _publish(self, queue_url: str, event_dict: dict) -> None:
         try:
@@ -107,8 +89,4 @@ class SQSEventPublisher(EventPublisher):
 
     async def publish_profile_deleted(self, event: ProfileDeleted) -> None:
         """Deleção do perfil — worker_profile limpa PGVector."""
-        self._publish(self._queue_profile_url, serialize_event(event))
-
-    async def publish_profile_indexed(self, event: ProfileIndexed) -> None:
-        """Conclusão da indexação — api-gateway atualiza status."""
         self._publish(self._queue_profile_url, serialize_event(event))

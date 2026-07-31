@@ -11,6 +11,7 @@ from __future__ import annotations
 from src.domain.events import (
     JobCreated,
     JobDeleted,
+    ProfileDeleted,
     ProfileIndexed,
     ProfileUpdated,
 )
@@ -30,6 +31,7 @@ class InMemoryEventPublisher(EventPublisher):
         self.job_deleted_events:     list[JobDeleted]     = []
         self.profile_updated_events: list[ProfileUpdated] = []
         self.profile_indexed_events: list[ProfileIndexed] = []
+        self.profile_deleted_events: list[ProfileDeleted] = []
 
     async def publish_job_created(self, event: JobCreated) -> None:
         self.job_created_events.append(event)
@@ -42,6 +44,9 @@ class InMemoryEventPublisher(EventPublisher):
 
     async def publish_profile_indexed(self, event: ProfileIndexed) -> None:
         self.profile_indexed_events.append(event)
+
+    async def publish_profile_deleted(self, event: ProfileDeleted) -> None:
+        self.profile_deleted_events.append(event)
 
     # ---- Helpers de teste ---------------------------------------------------
 

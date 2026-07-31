@@ -9,8 +9,10 @@ echo ">>> Inicializando recursos AWS no LocalStack de DEV..."
 
 awslocal sqs create-queue --queue-name queue-jobs
 awslocal sqs create-queue --queue-name queue-profile
+awslocal sqs create-queue --queue-name queue-gateway
 awslocal sqs create-queue --queue-name queue-jobs-dlq
 awslocal sqs create-queue --queue-name queue-profile-dlq
+awslocal sqs create-queue --queue-name queue-gateway-dlq
 
 # ── Bucket S3 ─────────────────────────────────────────────────────────────────
 

@@ -18,8 +18,7 @@ from src.application.mark_job_indexed import MarkJobIndexedUseCase
 from src.application.mark_job_error import MarkJobErrorUseCase
 from src.application.mark_profile_indexed import MarkProfileIndexedUseCase
 
-QUEUE_JOBS_URL   = os.getenv("QUEUE_JOBS_URL",)
-QUEUE_PROFILE_URL = os.getenv("QUEUE_PROFILE_URL")
+QUEUE_APIGATEWAY_URL   = os.getenv("QUEUE_APIGATEWAY_URL",)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -37,13 +36,12 @@ async def run_event_consumer(stop: asyncio.Event) -> None:
     """
     sqs_endpoint      = os.getenv("SQS_ENDPOINT")
  
-    logger.info("Fila SQS resolvida: %s", QUEUE_JOBS_URL)
-    logger.info("Fila SQS resolvida: %s", QUEUE_PROFILE_URL)
+    logger.info("Fila SQS resolvida: %s", QUEUE_APIGATEWAY_URL)
 
  
     logger.info(
         "Event consumer iniciado | jobs=%s profile=%s",
-        QUEUE_JOBS_URL, QUEUE_PROFILE_URL,
+        QUEUE_APIGATEWAY_URL
     )
  
     session_factory = get_session_factory()
@@ -54,8 +52,7 @@ async def run_event_consumer(stop: asyncio.Event) -> None:
                 mark_job_indexed=MarkJobIndexedUseCase(SQLAlchemyJobRepository(session)),
                 mark_job_error=MarkJobErrorUseCase(SQLAlchemyJobRepository(session)),
                 mark_profile_indexed=MarkProfileIndexedUseCase(SQLAlchemyProfileRepository(session)),
-                queue_jobs_url=QUEUE_JOBS_URL,
-                queue_profile_url=QUEUE_PROFILE_URL,
+                queue_jobs_url=QUEUE_APIGATEWAY_URL,
                 sqs_endpoint=sqs_endpoint,
                 stop_event=stop,
             )

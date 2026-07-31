@@ -34,11 +34,11 @@ async def job_repository(db_session):
 
 
 @pytest.fixture
-def event_publisher(queue_urls):
+def event_publisher():
     return SQSEventPublisher(
         sqs_endpoint=TEST_SQS_ENDPOINT,
-        queue_jobs_name=TEST_QUEUE_JOBS,
-        queue_profile_name=TEST_QUEUE_PROFILE,
+        queue_jobs_url=TEST_QUEUE_JOBS,
+        queue_profile_url=TEST_QUEUE_PROFILE,
     )
 
 

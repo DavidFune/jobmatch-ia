@@ -126,6 +126,7 @@ class SQSConsumer:
                 )
 
             elif isinstance(event, JobDeleted):
+                """Remove todos os chunks associados à Job deletada."""
                 await self._delete_use_case.execute(job_id=event.job_id)
 
             else:

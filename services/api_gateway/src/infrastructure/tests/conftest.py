@@ -40,6 +40,7 @@ TEST_DATABASE_URL = os.getenv(
 TEST_SQS_ENDPOINT = os.getenv("TEST_SQS_ENDPOINT", "http://localhost:4567")
 TEST_QUEUE_JOBS   = os.getenv("TEST_QUEUE_JOBS_URL",    "queue-jobs-test")
 TEST_QUEUE_PROFILE = os.getenv("TEST_QUEUE_PROFILE_URL", "queue-profile-test")
+TEST_QUEUE_GATEWAY   = os.getenv("TEST_QUEUE_APIGATEWAY_URL",    "queue-gateway-test")
 
 
 # ── Engine e session factory ──────────────────────────────────────────────────
@@ -108,6 +109,7 @@ def queue_urls() -> dict[str, str]:
     return {
         "jobs": TEST_QUEUE_JOBS,
         "profile": TEST_QUEUE_PROFILE,
+        "gateway": TEST_QUEUE_GATEWAY
     }
 
 

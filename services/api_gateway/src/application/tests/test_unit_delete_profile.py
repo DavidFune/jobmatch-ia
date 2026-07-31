@@ -41,8 +41,9 @@ def update_use_case(
 @pytest.fixture
 def delete_use_case(
     profile_repository: InMemoryProfileRepository,
+    event_publisher: InMemoryEventPublisher
 ) -> DeleteProfileUseCase:
-    return DeleteProfileUseCase(profile_repository)
+    return DeleteProfileUseCase(profile_repository, event_publisher)
 
 
 # ── Testes ────────────────────────────────────────────────────────────────────

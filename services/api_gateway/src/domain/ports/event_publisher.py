@@ -87,18 +87,3 @@ class EventPublisher(ABC):
         Publica ProfileDeleted → queue-profile.
         Worker_profile remove chunks do PGVector — evita órfãos.
         """
-
-    @abstractmethod
-    async def publish_profile_indexed(self, event: ProfileIndexed) -> None:
-        """
-        Publica o evento ProfileIndexed.
-
-        Acionado pelo worker-perfil após concluir a indexação com sucesso.
-        O api-gateway consome este evento para atualizar o status
-        do Profile para INDEXED e registrar o total_chunks.
-
-        Nota: este método existe aqui para que o worker-perfil
-        possa usar o mesmo contrato de publisher. Em uma arquitetura
-        maior, o worker teria seu próprio EventPublisher — mas no
-        escopo atual isso seria over-engineering.
-        """
