@@ -19,7 +19,7 @@ import json
 import logging
 import os
 
-import boto3
+import aioboto3
 from botocore.exceptions import ClientError
 
 from src.domain.events import (
@@ -59,15 +59,10 @@ class SQSConsumer:
         self._mark_profile_indexed = mark_profile_indexed
         self._queue_jobs_url       = queue_jobs_url
         self._queue_profile_url    = queue_profile_url
+        self._sqs_endpoint         = sqs_endpoint
         self._stop_event           = stop_event
 
-        self._client = boto3.client(
-            "sqs",
-            endpoint_url=sqs_endpoint or os.getenv("SQS_ENDPOINT"),
-            region_name=os.getenv("AWS_DEFAULT_REGION", "us-east-1"),
-            aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-            aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-        )
+        self._session = aioboto3.Session() 
 
     async def poll(self) -> None:
         """Busca mensagens das duas filas em sequência."""
@@ -79,69 +74,66 @@ class SQSConsumer:
 
     async def _poll_queue(self, queue_url: str) -> None:
         try:
-            response = self._client.receive_message(
-                QueueUrl=queue_url,
-                MaxNumberOfMessages=10,
-                WaitTimeSeconds=5,
-                AttributeNames=["ApproximateReceiveCount"],
-            )
+            async with self._session.client(
+                "sqs",
+                endpoint_url=self._sqs_endpoint or os.getenv("SQS_ENDPOINT"),
+                region_name=os.getenv("AWS_DEFAULT_REGION", "us-east-1"),
+                aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
+                aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+            ) as client:
+                response = await client.receive_message(  # ← await
+                    QueueUrl=queue_url,
+                    MaxNumberOfMessages=10,
+                    WaitTimeSeconds=20,
+                    AttributeNames=["ApproximateReceiveCount"],
+                )
+
+                for message in response.get("Messages", []):
+                    await self._handle(client, message, queue_url)  # ← passa client
+
         except ClientError as e:
-            logger.error("Erro ao buscar mensagens do SQS | queue=%s erro=%s", queue_url, e)
-            return
+            logger.error("Erro ao buscar mensagens | queue=%s erro=%s", queue_url, e)
 
-        for message in response.get("Messages", []):
-            await self._handle(message, queue_url)
 
-    async def _handle(self, message: dict, queue_url: str) -> None:
+    async def _handle(self, client, message: dict, queue_url: str) -> None:
         receipt_handle = message["ReceiptHandle"]
-
         try:
             body  = json.loads(message["Body"])
             event = deserialize_event(body)
 
-            logger.info(
-                "Evento recebido | type=%s event_id=%s",
-                body.get("type"), body.get("event_id"),
-            )
+            logger.info("Evento recebido | type=%s event_id=%s",
+                body.get("type"), body.get("event_id"))
 
-            print('EVENT: ', event)
             if isinstance(event, JobIndexed):
                 await self._mark_job_indexed.execute(
                     job_id=event.job_id,
                     total_chunks=event.total_chunks,
                 )
-
             elif isinstance(event, JobChunksDeleted):
-                # Auditoria — confirma remoção dos chunks
-                logger.info("Chunks removidos confirmado | job_id=%s", event.job_id)
-
+                logger.info("Chunks removidos | job_id=%s", event.job_id)
             elif isinstance(event, ProfileIndexed):
                 await self._mark_profile_indexed.execute(
                     profile_id=event.profile_id,
                     total_chunks=event.total_chunks,
                 )
-
             else:
-                logger.debug(
-                    "Evento ignorado por este consumer: %s", type(event).__name__
-                )
+                logger.debug("Evento ignorado: %s", type(event).__name__)
 
-            self._delete_message(queue_url, receipt_handle)
+            await self._delete_message(client, queue_url, receipt_handle)
 
         except UnknownEventError as e:
-            # Evento desconhecido — descarta sem retry
             logger.warning("Evento desconhecido descartado: %s", e)
-            self._delete_message(queue_url, receipt_handle)
+            await self._delete_message(client, queue_url, receipt_handle)
 
         except Exception as e:
-            # Falha real — não deleta, SQS faz retry
             logger.error("Falha ao processar evento: %s", e)
 
-    def _delete_message(self, queue_url: str, receipt_handle: str) -> None:
+
+    async def _delete_message(self, client, queue_url: str, receipt_handle: str) -> None:
         try:
-            self._client.delete_message(
+            await client.delete_message(  # ← await
                 QueueUrl=queue_url,
                 ReceiptHandle=receipt_handle,
             )
         except ClientError as e:
-            logger.error("Erro ao deletar mensagem do SQS: %s", e)
+            logger.error("Erro ao deletar mensagem: %s", e)
