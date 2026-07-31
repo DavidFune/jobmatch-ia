@@ -66,18 +66,11 @@ async def run() -> None:
 
     # ── Fila SQS ──────────────────────────────────────────────────────────────
     sqs_endpoint = os.getenv("SQS_ENDPOINT")
-    queue_name   = os.getenv("QUEUE_NAME", "queue-jobs")
+    queue_api_gateway_url   = os.getenv("QUEUE_APIGATEWAY_URL", "queue-gateway")
+    queue_jobs_url          = os.getenv("QUEUE_PROFILE_URL", "queue-jobs")
 
-    import boto3
-    sqs_client = boto3.client(
-        "sqs",
-        endpoint_url=sqs_endpoint,
-        region_name=os.getenv("AWS_DEFAULT_REGION", "us-east-1"),
-        aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-        aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-    )
-    queue_url = _resolve_queue_url(sqs_client, queue_name)
-    logger.info("Fila SQS resolvida: %s", queue_url)
+    logger.info("Fila SQS resolvida: %s", queue_api_gateway_url)
+    logger.info("Fila SQS resolvida: %s", queue_jobs_url)
 
     # ── Graceful shutdown ─────────────────────────────────────────────────────
     loop = asyncio.get_running_loop()
@@ -90,8 +83,6 @@ async def run() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, _shutdown, sig)
 
-    logger.info("worker_jobs pronto | fila=%s", queue_name)
-
     # ── Consumer com sessão por poll ──────────────────────────────────────────
     # A sessão é criada por ciclo de poll para evitar transações longas
     # e garantir que cada mensagem tem sua própria unidade de trabalho.
@@ -100,7 +91,8 @@ async def run() -> None:
             chunk_repository = PGVectorJobChunkRepository(session)
 
             publisher = SQSPublisher(
-                sqs_endpoint=sqs_endpoint,   
+                sqs_endpoint=sqs_endpoint,
+                queue_url=queue_api_gateway_url
             )
 
             process_use_case = ProcessJobUseCase(
@@ -116,7 +108,7 @@ async def run() -> None:
             consumer = SQSConsumer(
                 process_job_use_case=process_use_case,
                 delete_job_chunks_use_case=delete_use_case,
-                queue_url=queue_url,
+                queue_url=queue_jobs_url,
                 sqs_endpoint=sqs_endpoint,
             )
 

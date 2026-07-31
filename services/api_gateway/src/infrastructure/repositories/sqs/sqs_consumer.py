@@ -5,8 +5,7 @@ Consome eventos de conclusão publicados pelos workers e
 delega para os use cases de atualização de status.
 
 Filas consumidas:
-    queue-jobs  → JobIndexed, JobChunksDeleted
-    queu-profile → ProfileIndexed
+    queue-gateway  → JobIndexed, ProfileIndexed
 
 Roda em background via asyncio.Task no lifespan do FastAPI.
 Sessão criada por ciclo de poll — mesmo padrão dos workers.

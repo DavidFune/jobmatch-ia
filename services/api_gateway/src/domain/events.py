@@ -118,16 +118,6 @@ class JobIndexed(DomainEvent):
     job_id:       str = ""
     total_chunks: int = 0
 
-@dataclass(frozen=True)
-class JobChunksDeleted(DomainEvent):
-    """
-    Publicado pelo api-gateway após deletar o Job com sucesso.
- 
-    Publisher: api-gateway (envia para fila queue-jobs)
-    
-    job_id permite identificar qual job os chunks estava relacionados
-    """
-    job_id: str = ""
 # ---- Serialização ---------------------------------------------------------------------
 
 def serialize_event(event: DomainEvent) -> dict:
@@ -170,10 +160,9 @@ _REGISTRY: dict[str, type[DomainEvent]] = {
     #Consumer
     "ProfileIndexed":   ProfileIndexed,
     "JobIndexed":       JobIndexed,
-    "JobChunksDeleted": JobChunksDeleted
 }
 
-def deserialize_event(data: dict) -> ProfileIndexed | JobIndexed | JobChunksDeleted:
+def deserialize_event(data: dict) -> ProfileIndexed | JobIndexed:
     """
     Deserializa o dict recebido do SQS para o evento correto.
 

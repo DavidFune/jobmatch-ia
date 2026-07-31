@@ -5,7 +5,6 @@ Testes de integração — Consumer SQS interno do api-gateway.
 O que é testado:
 - SQSConsumer consome JobIndexed e atualiza Job para INDEXED no banco
 - SQSConsumer consome ProfileIndexed e atualiza Profile para INDEXED no banco
-- SQSConsumer consome JobChunksDeleted e descarta sem erro
 - Mensagens são deletadas da fila após processamento
 - Job/Profile inexistente é ignorado sem erro (race condition)
 

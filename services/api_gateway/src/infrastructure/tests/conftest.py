@@ -180,17 +180,6 @@ def publish_job_indexed(sqs_client, queue_url: str, job_id: JobId, total_chunks:
     sqs_client.send_message(QueueUrl=queue_url, MessageBody=json.dumps(event))
 
 
-def publish_job_chunks_deleted(sqs_client, queue_url: str, job_id: JobId) -> None:
-    """Publica evento JobChunksDeleted na fila."""
-    event = {
-        "type":        "JobChunksDeleted",
-        "event_id":    UUID.new().__str__(),
-        "occurred_at": utc_now().isoformat(),
-        "payload": {"job_id": job_id.__str__()},
-    }
-    sqs_client.send_message(QueueUrl=queue_url, MessageBody=json.dumps(event))
-
-
 def publish_profile_indexed(sqs_client, queue_url: str, profile_id: ProfileId, total_chunks: int = 8) -> None:
     """Publica evento ProfileIndexed na fila."""
     event = {

@@ -8,11 +8,8 @@ Pré-requisito:
 
 from __future__ import annotations
 
-import json
 import os
-from urllib.parse import urlparse, urlunparse
 
-import boto3
 import pytest
 import pytest_asyncio
 from dotenv import load_dotenv
@@ -20,8 +17,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from src.domain.value_objects import UUID
-from src.domain.clock import utc_now
 
 load_dotenv(".env", override=True)
 

@@ -7,7 +7,6 @@ logger = logging.getLogger(__name__)
 from src.domain.value_objects import UUID
 from src.domain.ports.job_chunk_repository import JobChunkRepository
 from src.domain.ports.event_publisher import EventPublisher
-from src.domain.events import JobChunksDeleted
 
 
 class DeleteJobChunksUseCase:
@@ -37,8 +36,3 @@ class DeleteJobChunksUseCase:
         logger.info("Removendo chunks | job_id=%s", job_id)
         await self._job_chunk_repository.delete_by_job_id(job_id)
         logger.info("Chunks removidos | job_id=%s", job_id)
-
-        logger.info("Disparando evento JobChunkDeleted de chunks | job_id=%s", job_id)
-        await self._event_publisher.publish_job_chunks_deleted(
-        JobChunksDeleted(job_id=job_id)
-    )

@@ -49,12 +49,6 @@ class JobIndexed:
     event_id:     UUID = field(default_factory=UUID.new)
     occurred_at:  datetime  = field(default_factory=utc_now)
 
-@dataclass(frozen=True)
-class JobChunksDeleted:
-    job_id:      UUID
-    event_id:    UUID = field(default_factory=UUID.new)
-    occurred_at: datetime  = field(default_factory=utc_now)
-
 
 # ── Deserialização ────────────────────────────────────────────────────────────
 
@@ -104,19 +98,5 @@ def serialize_job_indexed(event: JobIndexed) -> dict:
         "payload": {
             "job_id":   str(event.job_id),
             "total_chunks": event.total_chunks,
-        },
-    }
-
-def serialize_job_chunks_deleted(event: JobChunksDeleted) -> dict:
-    """
-    Serializa JobChunksDeleted para publicação no SQS.
-    Mesmo formato do serialize_event() do api-gateway.
-    """
-    return {
-        "type":        "JobChunksDeleted",
-        "event_id":    str(event.event_id),
-        "occurred_at": event.occurred_at.isoformat(),
-        "payload": {
-            "job_id":   str(event.job_id),
         },
     }

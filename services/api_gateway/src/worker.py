@@ -3,7 +3,7 @@ Worker app — consumindo filas queue-jobs.
 
 Lifespan:
 - Startup: inicia consumer SQS em background para receber
-  eventos dos workers (JobIndexed, ProfileIndexed, JobChunksDeleted)
+  eventos dos workers (JobIndexed, ProfileIndexed)
 - Shutdown: sinaliza parada e cancela a task do consumer
 """
 import asyncio

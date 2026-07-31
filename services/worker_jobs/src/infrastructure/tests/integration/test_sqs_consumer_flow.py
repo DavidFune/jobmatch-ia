@@ -35,6 +35,7 @@ from src.infrastructure.tests.integration.conftest import (
     EMBEDDING_MODEL,
     TEST_SQS_ENDPOINT,
     TEST_QUEUE_JOBS,
+    TEST_GATEWAY_JOBS,
     insert_job,
     publish_job_created,
     publish_job_deleted,
@@ -44,9 +45,9 @@ from src.infrastructure.tests.integration.conftest import (
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
 @pytest_asyncio.fixture
-def event_publisher(queue_url) -> SQSPublisher:
+def event_publisher() -> SQSPublisher:
     return SQSPublisher(
-        queue_name=TEST_QUEUE_JOBS,
+        queue_url=TEST_GATEWAY_JOBS,
         sqs_endpoint=TEST_SQS_ENDPOINT,
     )
 

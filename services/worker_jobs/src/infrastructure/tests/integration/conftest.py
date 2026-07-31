@@ -29,7 +29,8 @@ load_dotenv(".env", override=True)
 
 TEST_DATABASE_URL  = os.getenv("TEST_DATABASE_URL")
 TEST_SQS_ENDPOINT  = os.getenv("TEST_SQS_ENDPOINT")
-TEST_QUEUE_JOBS    = os.getenv("TEST_QUEUE_JOBS")
+TEST_QUEUE_JOBS    = os.getenv("TEST_QUEUE_JOBS_URL")
+TEST_GATEWAY_JOBS    = os.getenv("TEST_QUEUE_APIGATEWAY_URL")
 OLLAMA_URL         = os.getenv("OLLAMA_URL")
 EMBEDDING_MODEL    = os.getenv("LOCAL_EMBEDDING_MODEL")
 
@@ -75,36 +76,23 @@ def sqs_client():
     )
 
 
-def _normalize_queue_url(url: str, endpoint: str) -> str:
-    """Substitui o host interno do LocalStack pelo endpoint acessível do host."""
-    parsed   = urlparse(url)
-    external = urlparse(endpoint)
-    return urlunparse(parsed._replace(scheme=external.scheme, netloc=external.netloc))
-
-
-@pytest.fixture(scope="session")
-def queue_url(sqs_client) -> str:
-    url = sqs_client.get_queue_url(QueueName=TEST_QUEUE_JOBS)["QueueUrl"]
-    return _normalize_queue_url(url, TEST_SQS_ENDPOINT)
-
-
 @pytest.fixture(autouse=True)
-def purge_queue(sqs_client, queue_url):
+def purge_queue(sqs_client):
     """Purga a fila antes e após cada teste."""
     try:
-        sqs_client.purge_queue(QueueUrl=queue_url)
+        sqs_client.purge_queue(QueueUrl=TEST_QUEUE_JOBS)
     except Exception:
         pass
     yield
     try:
-        sqs_client.purge_queue(QueueUrl=queue_url)
+        sqs_client.purge_queue(QueueUrl=TEST_GATEWAY_JOBS)
     except Exception:
         pass
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def publish_job_created(sqs_client, queue_url, job_id: UUID, original_text: str) -> None:
+def publish_job_created(sqs_client, queue_url: str, job_id: UUID, original_text: str) -> None:
     """Publica um evento JobCreated na fila de teste."""
     event = {
         "type": "JobCreated",
