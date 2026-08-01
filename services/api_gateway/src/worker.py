@@ -40,7 +40,7 @@ async def run_event_consumer(stop: asyncio.Event) -> None:
 
  
     logger.info(
-        "Event consumer iniciado | jobs=%s profile=%s",
+        "Event consumer iniciado | queue-gateway=%s",
         QUEUE_APIGATEWAY_URL
     )
  

@@ -1,6 +1,4 @@
 """
-tests/integration/test_session_repository.py
-
 Testes de integração — AgentState + SQLAlchemySessionRepository.
 
 O que é testado:
