@@ -15,6 +15,7 @@ from src.domain.chunk import ProfileChunk
 from src.domain.clock import utc_now
 from src.domain.value_objects import UUID as BasicUUID
 from src.infrastructure.repositories.sqlalchemy.models import ProfileChunkModel
+from src.domain.ports.profile_chunk_repository import ProfileChunkRepository
 
 class ProfileID(BasicUUID):
     pass
@@ -22,7 +23,7 @@ class ProfileID(BasicUUID):
 
 # ── Adapter ───────────────────────────────────────────────────────────────────
 
-class PGVectorProfileChunkRepository:
+class PGVectorProfileChunkRepository(ProfileChunkRepository):
     """
     Implementação concreta do ProfileChunkRepository usando pgvector + SQLAlchemy.
     """
@@ -65,7 +66,7 @@ class PGVectorProfileChunkRepository:
         """
         await self._session.execute(
             delete(ProfileChunkModel).where(
-                ProfileChunkModel.profile_id == profile_id.value
+                ProfileChunkModel.profile_id == profile_id.__str__()
             )
         )
         await self._session.commit()

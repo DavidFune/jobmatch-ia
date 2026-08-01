@@ -23,6 +23,7 @@ from sqlalchemy import select
 
 from src.domain.value_objects import UUID
 from src.application.process_profile import ProcessProfileUseCase
+from src.application.delete_profile_chunks import DeleteProfileChunksUseCase
 from src.infrastructure.repositories.sqs.sqs_consumer import SQSConsumer
 from src.infrastructure.repositories.sqs.sqs_event_publisher import SQSEventPublisher
 from src.infrastructure.embeddings.ollama_embedding_adapter import OllamaEmbeddingAdapter
@@ -48,6 +49,7 @@ async def chunk_repository(db_session):
     return PGVectorProfileChunkRepository(db_session)
 
 
+
 @pytest.fixture
 def embedding_adapter():
     return OllamaEmbeddingAdapter(base_url=OLLAMA_URL, model=EMBEDDING_MODEL)
@@ -69,11 +71,17 @@ async def process_use_case(chunk_repository, embedding_adapter, event_publisher)
         event_publisher=event_publisher,
     )
 
+@pytest_asyncio.fixture
+async def delete_profile_chunks_use_case(chunk_repository):
+    return DeleteProfileChunksUseCase(
+        profile_chunk_repository=chunk_repository,
+    )
 
 @pytest_asyncio.fixture
-async def consumer(process_use_case, queue_url):
+async def consumer(process_use_case, delete_profile_chunks_use_case, queue_url):
     return SQSConsumer(
         process_use_case=process_use_case,
+        delete_chunks_use_case=delete_profile_chunks_use_case,
         queue_url=queue_url,
         sqs_endpoint=TEST_SQS_ENDPOINT,
     )
@@ -202,7 +210,7 @@ async def test_always_fresh_replaces_chunks_on_reindex(
     sqs_client.purge_queue(QueueUrl=queue_url)
 
     result = await db_session.execute(
-        select(ProfileChunkModel).where(ProfileChunkModel.profile_id == profile_id.value)
+        select(ProfileChunkModel).where(ProfileChunkModel.profile_id == profile_id.__str__())
     )
     first_chunk_ids = {c.id for c in result.scalars().all()}
     assert len(first_chunk_ids) > 0
