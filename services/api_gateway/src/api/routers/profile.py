@@ -140,12 +140,13 @@ async def get_profile(
 )
 async def delete_profile(
     repository=Depends(get_profile_repository),
+    publisher=Depends(get_event_publisher),
 ) -> DeleteProfileResponse:
     """
     Remove o perfil do banco.
     Chunks no PGVector são limpos pelo worker-perfil na próxima submissão.
     """
-    use_case = DeleteProfileUseCase(repository)
+    use_case = DeleteProfileUseCase(repository, publisher)
     output   = await use_case.execute()
     return DeleteProfileResponse(
         profile_id=output.profile_id,

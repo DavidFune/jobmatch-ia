@@ -67,7 +67,7 @@ async def run() -> None:
     # ── Fila SQS ──────────────────────────────────────────────────────────────
     sqs_endpoint = os.getenv("SQS_ENDPOINT")
     queue_api_gateway_url   = os.getenv("QUEUE_APIGATEWAY_URL", "queue-gateway")
-    queue_jobs_url          = os.getenv("QUEUE_PROFILE_URL", "queue-jobs")
+    queue_jobs_url          = os.getenv("QUEUE_JOBS_URL", "queue-jobs")
 
     logger.info("Fila SQS resolvida: %s", queue_api_gateway_url)
     logger.info("Fila SQS resolvida: %s", queue_jobs_url)

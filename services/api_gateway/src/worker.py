@@ -18,7 +18,7 @@ from src.application.mark_job_indexed import MarkJobIndexedUseCase
 from src.application.mark_job_error import MarkJobErrorUseCase
 from src.application.mark_profile_indexed import MarkProfileIndexedUseCase
 
-QUEUE_APIGATEWAY_URL   = os.getenv("QUEUE_APIGATEWAY_URL",)
+QUEUE_APIGATEWAY_URL   = os.getenv("QUEUE_APIGATEWAY_URL")
 
 logging.basicConfig(
     level=logging.INFO,
@@ -52,7 +52,7 @@ async def run_event_consumer(stop: asyncio.Event) -> None:
                 mark_job_indexed=MarkJobIndexedUseCase(SQLAlchemyJobRepository(session)),
                 mark_job_error=MarkJobErrorUseCase(SQLAlchemyJobRepository(session)),
                 mark_profile_indexed=MarkProfileIndexedUseCase(SQLAlchemyProfileRepository(session)),
-                queue_jobs_url=QUEUE_APIGATEWAY_URL,
+                queue_gateway_url=QUEUE_APIGATEWAY_URL,
                 sqs_endpoint=sqs_endpoint,
                 stop_event=stop,
             )

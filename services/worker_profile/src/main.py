@@ -55,9 +55,9 @@ async def run() -> None:
     # ── SQS ───────────────────────────────────────────────────────────────────
     sqs_endpoint        = os.getenv("SQS_ENDPOINT")
     queue_profile_url   = os.getenv("QUEUE_PROFILE_URL")
-    queue_gateway_url   = os.getenv("QUEU_APIGATEWAY_URL")
+    queue_gateway_url   = os.getenv("QUEUE_APIGATEWAY_URL")
 
-    logger.info("Filas SQS resolvida: profile=%s api-gateway=", queue_profile_url, queue_gateway_url)
+    logger.info("Filas SQS resolvida: profile=%s api-gateway=%s", queue_profile_url, queue_gateway_url)
 
     # ── Graceful shutdown ─────────────────────────────────────────────────────
     loop      = asyncio.get_running_loop()
