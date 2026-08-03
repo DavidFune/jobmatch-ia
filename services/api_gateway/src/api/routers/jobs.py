@@ -12,6 +12,7 @@ Se vazio ou ausente, retorna todas as Jobs.
 
 from __future__ import annotations
 
+import os
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +33,10 @@ from src.infrastructure.repositories.sqlalchemy.sqlalchemy_job_repository import
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
+QUEUE_JOBS    = os.getenv("QUEUE_JOBS_URL")
+QUEUE_PROFILE = os.getenv("QUEUE_PROFILE_URL")
+SQS_ENDPOINT  = os.getenv("SQS_ENDPOINT")
+
 # ── Dependency factories ───────────────────────────────────────────────────────
 
 def get_job_repository(session: AsyncSession = Depends(get_session)):
@@ -39,7 +44,11 @@ def get_job_repository(session: AsyncSession = Depends(get_session)):
 
 
 def get_event_publisher():
-    return SQSEventPublisher()
+    return SQSEventPublisher(
+        sqs_endpoint=SQS_ENDPOINT,
+        queue_jobs_url=QUEUE_JOBS,
+        queue_profile_url=QUEUE_PROFILE
+    )
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
