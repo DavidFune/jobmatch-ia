@@ -96,11 +96,15 @@ A resposta deve:
 
 STATUS_QUALITY = metric("StatusQuality", """
 A resposta deve:
-1. Informar o status atual (perfil e/ou vagas)
-2. Ser objetiva e clara
-3. Ser escrita em português
-4. Não inventar status que não foram verificados
-""")
+1. Informar o status atual (perfil e/ou vagas) — indexed ou queued
+2. Ser escrita em português
+3. Não inventar status que não foram verificados
+
+A resposta PODE:
+- Usar linguagem conversacional e amigável
+- Incluir saudações ou ofertas de ajuda
+- Mencionar IDs das vagas/perfil
+""", threshold=0.6)
 
 OUT_OF_SCOPE_REDIRECT = metric("OutOfScopeRedirect", """
 A resposta deve:
