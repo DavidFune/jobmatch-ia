@@ -30,10 +30,10 @@ class SQSEventPublisher(EventPublisher):
     def __init__(
         self,
         sqs_endpoint: str | None = None,
-        queue_name:   str | None = None,
+        queue_url:   str | None = None,
     ) -> None:
         endpoint = sqs_endpoint or os.getenv("SQS_ENDPOINT")
-
+        self._queue_url = queue_url
         self._client = boto3.client(
             "sqs",
             endpoint_url=endpoint,
@@ -41,20 +41,6 @@ class SQSEventPublisher(EventPublisher):
             aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
             aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
         )
-
-        name = queue_name or os.getenv("QUEUE_NAME", "queue-profile")
-        self._queue_url = self._resolve_queue_url(name)
-
-    def _resolve_queue_url(self, queue_name: str) -> str:
-        try:
-            response = self._client.get_queue_url(QueueName=queue_name)
-            url = response["QueueUrl"]
-            logger.info("Fila SQS resolvida: %s → %s", queue_name, url)
-            return url
-        except ClientError as e:
-            raise RuntimeError(
-                f"Não foi possível resolver a URL da fila '{queue_name}': {e}"
-            ) from e
 
     async def publish_profile_indexed(self, event: ProfileIndexed) -> None:
         """

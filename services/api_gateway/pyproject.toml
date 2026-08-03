@@ -11,6 +11,7 @@ dependencies = [
     "boto3>=1.43.46",
     "botocore>=1.43.46",
     "fastapi>=0.139.0",
+    "httpx>=0.28.1",
     "pydantic>=2.13.4",
     "python-dotenv>=1.2.2",
     "sqlalchemy>=2.0.51",

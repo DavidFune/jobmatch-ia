@@ -53,19 +53,11 @@ async def run() -> None:
     # embedding_adapter = OpenAIEmbeddingAdapter()
 
     # ── SQS ───────────────────────────────────────────────────────────────────
-    import boto3
-    sqs_endpoint = os.getenv("SQS_ENDPOINT")
-    queue_name   = os.getenv("QUEUE_PROFILE")
+    sqs_endpoint        = os.getenv("SQS_ENDPOINT")
+    queue_profile_url   = os.getenv("QUEUE_PROFILE_URL")
+    queue_gateway_url   = os.getenv("QUEU_APIGATEWAY_URL")
 
-    sqs_client = boto3.client(
-        "sqs",
-        endpoint_url=sqs_endpoint,
-        region_name=os.getenv("AWS_DEFAULT_REGION", "us-east-1"),
-        aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-        aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-    )
-    queue_url = sqs_client.get_queue_url(QueueName=queue_name)["QueueUrl"]
-    logger.info("Fila SQS resolvida: %s", queue_url)
+    logger.info("Filas SQS resolvida: profile=%s api-gateway=", queue_profile_url, queue_gateway_url)
 
     # ── Graceful shutdown ─────────────────────────────────────────────────────
     loop      = asyncio.get_running_loop()
@@ -78,7 +70,8 @@ async def run() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, _shutdown, sig)
 
-    logger.info("worker_profile pronto | fila=%s", queue_name)
+    logger.info("worker_profile pronto | queue-profile=%s \n", queue_profile_url)
+    logger.info("worker_profile pronto | queue-gateway=%s \n", queue_gateway_url)
 
     # ── Loop principal — sessão por ciclo de poll ─────────────────────────────
     while not stop.is_set():
@@ -86,7 +79,7 @@ async def run() -> None:
             chunk_repository = PGVectorProfileChunkRepository(session)
             event_publisher  = SQSEventPublisher(
                 sqs_endpoint=sqs_endpoint,
-                queue_name=queue_name,
+                queue_url=queue_gateway_url,
             )
             process_use_case = ProcessProfileUseCase(
                 profile_chunk_repository=chunk_repository,
@@ -101,7 +94,7 @@ async def run() -> None:
             consumer = SQSConsumer(
                 process_use_case=process_use_case,
                 delete_chunks_use_case=delete_chunks_use_case,
-                queue_url=queue_url,
+                queue_url=queue_profile_url,
                 sqs_endpoint=sqs_endpoint,
                 stop_event=stop,
             )

@@ -37,7 +37,6 @@ from src.infrastructure.tests.conftest import (
     insert_profile,
     publish_job_indexed,
     publish_profile_indexed,
-    publish_job_chunks_deleted,
 )
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -204,7 +203,6 @@ async def test_consumer_processes_multiple_events_in_one_poll(
 
     publish_job_indexed(sqs_client, queue_urls["gateway"], job_id_1)
     publish_job_indexed(sqs_client, queue_urls["gateway"], job_id_2)
-    publish_job_chunks_deleted(sqs_client, queue_urls["jobs"], UUID.new())
 
     await consumer.poll()
 

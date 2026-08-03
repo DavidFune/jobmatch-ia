@@ -37,6 +37,7 @@ from src.infrastructure.tests.integration.conftest import (
     PROFILE_TEXT,
     TEST_SQS_ENDPOINT,
     TEST_QUEUE_PROFILE,
+    TEST_QUEUE_APIGATEWAY,
     publish_profile_updated,
     insert_profile
 )
@@ -56,10 +57,10 @@ def embedding_adapter():
 
 
 @pytest.fixture
-def event_publisher(queue_url):
+def event_publisher():
     return SQSEventPublisher(
         sqs_endpoint=TEST_SQS_ENDPOINT,
-        queue_name=TEST_QUEUE_PROFILE,
+        queue_url=TEST_QUEUE_APIGATEWAY,
     )
 
 
@@ -78,11 +79,11 @@ async def delete_profile_chunks_use_case(chunk_repository):
     )
 
 @pytest_asyncio.fixture
-async def consumer(process_use_case, delete_profile_chunks_use_case, queue_url):
+async def consumer(process_use_case, delete_profile_chunks_use_case, queue_urls):
     return SQSConsumer(
         process_use_case=process_use_case,
         delete_chunks_use_case=delete_profile_chunks_use_case,
-        queue_url=queue_url,
+        queue_url=queue_urls["profile"],
         sqs_endpoint=TEST_SQS_ENDPOINT,
     )
 
@@ -92,7 +93,7 @@ async def consumer(process_use_case, delete_profile_chunks_use_case, queue_url):
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_consumer_indexes_profile_and_persists_chunks(
-    consumer, db_session, sqs_client, queue_url
+    consumer, db_session, sqs_client, queue_urls
 ):
     """
     Fluxo completo:
@@ -102,7 +103,7 @@ async def test_consumer_indexes_profile_and_persists_chunks(
     """
     profile_id = UUID.new()
     await insert_profile(db_session, profile_id)
-    publish_profile_updated(sqs_client, queue_url, profile_id, PROFILE_TEXT)
+    publish_profile_updated(sqs_client, queue_urls["profile"], profile_id, PROFILE_TEXT)
 
     await consumer._poll()
 
@@ -118,12 +119,12 @@ async def test_consumer_indexes_profile_and_persists_chunks(
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_consumer_chunks_have_correct_dimension(
-    consumer, db_session, sqs_client, queue_url
+    consumer, db_session, sqs_client, queue_urls
 ):
     """Embeddings persistidos devem ter 1024 dimensões (bge-m3:567m)."""
     profile_id = UUID.new()
     await insert_profile(db_session, profile_id)
-    publish_profile_updated(sqs_client, queue_url, profile_id, PROFILE_TEXT)
+    publish_profile_updated(sqs_client, queue_urls["profile"], profile_id, PROFILE_TEXT)
 
     await consumer._poll()
 
@@ -138,7 +139,7 @@ async def test_consumer_chunks_have_correct_dimension(
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_consumer_publishes_profile_indexed_event(
-    consumer, db_session, sqs_client, queue_url
+    consumer, db_session, sqs_client, queue_urls
 ):
     """
     Após indexação, ProfileIndexed deve ser publicado na fila.
@@ -147,13 +148,13 @@ async def test_consumer_publishes_profile_indexed_event(
     import json
     profile_id = UUID.new()
     await insert_profile(db_session, profile_id)
-    publish_profile_updated(sqs_client, queue_url, profile_id, PROFILE_TEXT)
+    publish_profile_updated(sqs_client, queue_urls["profile"], profile_id, PROFILE_TEXT)
 
     await consumer._poll()
 
     # Verifica evento na fila
     response = sqs_client.receive_message(
-        QueueUrl=queue_url,
+        QueueUrl=queue_urls["gateway"],
         MaxNumberOfMessages=1,
         WaitTimeSeconds=3,
     )
@@ -169,21 +170,21 @@ async def test_consumer_publishes_profile_indexed_event(
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_consumer_message_deleted_after_success(
-    consumer, db_session, sqs_client, queue_url
+    consumer, db_session, sqs_client, queue_urls
 ):
     """Mensagem ProfileUpdated deve ser deletada da fila após processamento."""
     profile_id = UUID.new()
     await insert_profile(db_session, profile_id)
-    publish_profile_updated(sqs_client, queue_url, profile_id, PROFILE_TEXT)
+    publish_profile_updated(sqs_client, queue_urls["profile"], profile_id, PROFILE_TEXT)
 
     await consumer._poll()
 
     # Purga o ProfileIndexed que foi publicado
-    sqs_client.purge_queue(QueueUrl=queue_url)
+    sqs_client.purge_queue(QueueUrl=queue_urls["profile"])
 
     # Fila deve estar vazia — ProfileUpdated foi deletado
     response = sqs_client.receive_message(
-        QueueUrl=queue_url,
+        QueueUrl=queue_urls["profile"],
         MaxNumberOfMessages=1,
         WaitTimeSeconds=2,
     )
@@ -195,7 +196,7 @@ async def test_consumer_message_deleted_after_success(
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_always_fresh_replaces_chunks_on_reindex(
-    consumer, db_session, sqs_client, queue_url
+    consumer, db_session, sqs_client, queue_urls
 ):
     """
     Segunda indexação deve substituir os chunks anteriores.
@@ -205,9 +206,9 @@ async def test_always_fresh_replaces_chunks_on_reindex(
 
     # Primeira indexação
     await insert_profile(db_session, profile_id)
-    publish_profile_updated(sqs_client, queue_url, profile_id, PROFILE_TEXT)
+    publish_profile_updated(sqs_client, queue_urls["profile"], profile_id, PROFILE_TEXT)
     await consumer._poll()
-    sqs_client.purge_queue(QueueUrl=queue_url)
+    sqs_client.purge_queue(QueueUrl=queue_urls["profile"])
 
     result = await db_session.execute(
         select(ProfileChunkModel).where(ProfileChunkModel.profile_id == profile_id.__str__())
@@ -218,14 +219,14 @@ async def test_always_fresh_replaces_chunks_on_reindex(
     # Segunda indexação com texto diferente
     novo_texto = "Habilidades\nPython avançado com FastAPI e arquitetura de microsserviços na AWS"
     await insert_profile(db_session, profile_id)
-    publish_profile_updated(sqs_client, queue_url, profile_id, novo_texto)
+    publish_profile_updated(sqs_client, queue_urls["profile"], profile_id, novo_texto)
 
     # Expira cache da sessão para ver dados frescos
     await db_session.rollback()
     db_session.expire_all()
 
     await consumer._poll()
-    sqs_client.purge_queue(QueueUrl=queue_url)
+    sqs_client.purge_queue(QueueUrl=queue_urls["profile"])
 
     await db_session.rollback()
     db_session.expire_all()

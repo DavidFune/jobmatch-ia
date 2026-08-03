@@ -27,12 +27,12 @@ load_dotenv(".env", override=True)
 
 # ── Configuração ──────────────────────────────────────────────────────────────
 
-TEST_DATABASE_URL   = os.getenv("TEST_DATABASE_URL")
-TEST_SQS_ENDPOINT   = os.getenv("TEST_SQS_ENDPOINT")
-TEST_QUEUE_PROFILE  = os.getenv("TEST_QUEUE_PROFILE")
-OLLAMA_URL          = os.getenv("OLLAMA_URL")
-EMBEDDING_MODEL     = os.getenv("EMBEDDING_MODEL")
-
+TEST_DATABASE_URL      = os.getenv("TEST_DATABASE_URL")
+TEST_SQS_ENDPOINT      = os.getenv("TEST_SQS_ENDPOINT")
+TEST_QUEUE_PROFILE     = os.getenv("TEST_QUEUE_PROFILE_URL")
+TEST_QUEUE_APIGATEWAY  = os.getenv("TEST_QUEUE_APIGATEWAY_URL")
+OLLAMA_URL             = os.getenv("OLLAMA_URL")
+EMBEDDING_MODEL        = os.getenv("EMBEDDING_MODEL")
 
 # ── Engine e session factory ──────────────────────────────────────────────────
 
@@ -87,21 +87,24 @@ def _normalize_queue_url(url: str, endpoint: str) -> str:
 
 
 @pytest.fixture(scope="session")
-def queue_url(sqs_client) -> str:
-    url = sqs_client.get_queue_url(QueueName=TEST_QUEUE_PROFILE)["QueueUrl"]
-    return _normalize_queue_url(url, TEST_SQS_ENDPOINT)
+def queue_urls() -> dict:
+    return {
+        "profile": TEST_QUEUE_PROFILE,
+        "gateway": TEST_QUEUE_APIGATEWAY
+    }
+
 
 
 @pytest.fixture(autouse=True)
-def purge_queue(sqs_client, queue_url):
+def purge_queue(sqs_client, queue_urls):
     """Purga a fila antes e após cada teste."""
     try:
-        sqs_client.purge_queue(QueueUrl=queue_url)
+        sqs_client.purge_queue(QueueUrl=queue_urls["profile"])
     except Exception:
         pass
     yield
     try:
-        sqs_client.purge_queue(QueueUrl=queue_url)
+        sqs_client.purge_queue(QueueUrl=queue_urls["gateway"])
     except Exception:
         pass
 
