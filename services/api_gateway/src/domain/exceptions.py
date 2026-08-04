@@ -39,3 +39,26 @@ class UnknownEventError(Exception):
     Levantada quando um consumer recebe um tipo de evento
     que não está registrado no sistema.
     """
+
+# ── Exceções de Domain User ───────────────────────────────────────────────────────
+
+class EmailNotVerifiedError(Exception):
+    """
+    Levantada quando um email não pode ser verificado
+    """
+class InvalidPasswordError(Exception):
+    """
+    Levantada quando um senha é invalida
+    """
+class UserAlreadyVerifiedError(Exception):
+    """
+    Levantado quando o usuário tenta verificar novamente
+    """
+
+class UserAlreadyExistsError(Exception):
+    """
+    Levantado quando usuário já existe
+    """
+
+class UserNotFoundError(Exception):
+    pass

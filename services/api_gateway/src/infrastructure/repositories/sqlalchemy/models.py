@@ -1,9 +1,20 @@
-from sqlalchemy import Column, DateTime, Integer, String, Text
+from sqlalchemy import Column, DateTime, Integer, String, Text, Boolean
 from sqlalchemy.dialects.postgresql import UUID
 
 from src.infrastructure.repositories.sqlalchemy.database import Base
 
 
+class UserModel(Base):
+    __tablename__ = "users"
+
+    id              = Column(UUID(as_uuid=True), primary_key=True)
+    email           = Column(String(255), unique=True, nullable=False)
+    email_verified  = Column(Boolean, nullable=False, default=False)
+    password_hash   = Column(String(255), nullable=False)
+    profile_id      = Column(UUID(as_uuid=True), nullable=True)
+    session_id      = Column(UUID(as_uuid=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
 class JobModel(Base):
     """
     ORM model da tabela jobs — pertence exclusivamente à infraestrutura.
