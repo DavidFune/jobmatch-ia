@@ -6,6 +6,21 @@
 CREATE EXTENSION IF NOT EXISTS vector;      -- PGVector: tipo vector + busca por similaridade
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp"; -- Geração de UUID (backup ao gen_random_uuid)
 
+-- ── Auth Context ──────────────────────────────────────────────────────────────
+
+-- Criada antes das outras tabelas pois profiles, jobs e chat_sessions
+-- referenciam users via user_id.
+CREATE TABLE IF NOT EXISTS users (
+    id              UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    email           VARCHAR(255) UNIQUE NOT NULL,
+    email_verified  BOOLEAN      NOT NULL DEFAULT FALSE,
+    password_hash   VARCHAR(255) NOT NULL,
+    profile_id      UUID REFERENCES profiles(id) ON DELETE SET NULL,
+    session_id      UUID REFERENCES chat_sessions(id) ON DELETE SET NULL,
+    created_at      TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
 -- ── Catalog Context ───────────────────────────────────────────────────────────
 
 -- Dados relacionais dos jobs — sem embeddings, sem chunks
@@ -79,11 +94,29 @@ CREATE TABLE IF NOT EXISTS analyses (
     details        JSONB        NOT NULL DEFAULT '{}'::jsonb,
     created_at     TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
--- ── Chat session by profile ──────────────────────────────────────────────────────
+
+-- ── User session by profile ──────────────────────────────────────────────────────
+
+CREATE TABLE users (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email           VARCHAR(255) UNIQUE NOT NULL,
+    email_verified  BOOLEAN NOT NULL DEFAULT FALSE,
+    password_hash   VARCHAR(255) NOT NULL,
+    profile_id      UUID REFERENCES profiles(id) ON DELETE SET NULL,
+    session_id      UUID REFERENCES chat_sessions(id) ON DELETE SET NULL,
+    created_at      TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at      TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+-- ── Agent Sessions ────────────────────────────────────────────────────────────
+
+-- Uma sessão por usuário — vinculada via users.session_id (FK abaixo).
+-- messages:      histórico completo da conversa (role + content)
+-- job_ids:       vagas cadastradas nesta sessão
+-- last_analysis: última análise — permite follow-up no chat
 
 CREATE TABLE IF NOT EXISTS chat_sessions (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    session_id  VARCHAR(255) UNIQUE NOT NULL,
+    user_id       UUID  REFERENCES users(id) ON DELETE CASCADE,
     profile_id  UUID,
     job_ids     JSONB NOT NULL DEFAULT '[]',
     last_analysis JSONB,
@@ -92,18 +125,32 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
     updated_at  TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+-- ── FKs circulares — adicionadas após criação das tabelas ────────────────────
+
+-- users.profile_id → profiles (criada após profiles existir)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS
+    profile_id UUID REFERENCES profiles(id) ON DELETE SET NULL;
+
+-- users.session_id → chat_sessions (criada após chat_sessions existir)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS
+    session_id UUID REFERENCES chat_sessions(id) ON DELETE SET NULL;
+
 -- ── Índices relacionais ───────────────────────────────────────────────────────
 
-CREATE INDEX IF NOT EXISTS idx_jobs_status        ON jobs(status);
-CREATE INDEX IF NOT EXISTS idx_jobs_created_at    ON jobs(created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_job_chunks_job_id  ON job_chunks(job_id);
-CREATE INDEX IF NOT EXISTS idx_job_chunks_type    ON job_chunks(chunk_type);
-CREATE INDEX IF NOT EXISTS idx_profile_chunks_pid ON profile_chunks(profile_id);
-CREATE INDEX IF NOT EXISTS idx_profile_chunks_cat ON profile_chunks(category);
-CREATE INDEX IF NOT EXISTS idx_analyses_job_id    ON analyses(job_id);
-CREATE INDEX IF NOT EXISTS idx_analyses_profile_id ON analyses(profile_id);
-CREATE INDEX IF NOT EXISTS idx_analyses_score     ON analyses(score DESC);
-CREATE INDEX IF NOT EXISTS idx_chat_sessions_session_id ON chat_sessions(session_id);
+CREATE INDEX IF NOT EXISTS idx_users_email           ON users(email);
+CREATE INDEX IF NOT EXISTS idx_jobs_user_id          ON jobs(user_id);
+CREATE INDEX IF NOT EXISTS idx_jobs_status           ON jobs(status);
+CREATE INDEX IF NOT EXISTS idx_jobs_created_at       ON jobs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_job_chunks_job_id     ON job_chunks(job_id);
+CREATE INDEX IF NOT EXISTS idx_job_chunks_type       ON job_chunks(chunk_type);
+CREATE INDEX IF NOT EXISTS idx_profiles_user_id      ON profiles(user_id);
+CREATE INDEX IF NOT EXISTS idx_profiles_status       ON profiles(status);
+CREATE INDEX IF NOT EXISTS idx_profile_chunks_pid    ON profile_chunks(profile_id);
+CREATE INDEX IF NOT EXISTS idx_profile_chunks_cat    ON profile_chunks(category);
+CREATE INDEX IF NOT EXISTS idx_analyses_job_id       ON analyses(job_id);
+CREATE INDEX IF NOT EXISTS idx_analyses_profile_id   ON analyses(profile_id);
+CREATE INDEX IF NOT EXISTS idx_analyses_score        ON analyses(score DESC);
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_user_id ON chat_sessions(user_id);
 
 -- ── Índices vetoriais (IVFFlat) ───────────────────────────────────────────────
 -- IVFFlat requer dados para calcular as listas (lists).
