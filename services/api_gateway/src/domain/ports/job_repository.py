@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from src.domain.job import Job, JobId, JobStatus
+from src.domain.job import Job, JobId, JobStatus, UserId
 
 
 class JobRepository(ABC):
@@ -49,6 +49,17 @@ class JobRepository(ABC):
         Retorna None se não encontrada — não lança exceção.
         O Application Layer é responsável por decidir o que fazer
         quando a Job não existe (lançar exceção de domínio, retornar 404, etc).
+        """
+
+    @abstractmethod
+    async def find_by_user_id(
+        user_id: UserId, status_filter
+    ) -> list[Job]:
+        """
+        Retorna todas as Jobs cadastradas por usuário, com filtro de status.
+
+        Usado pela interface Gradio para exibir a lista completa
+        de vagas cadastradas com seus status atuais.
         """
 
     @abstractmethod

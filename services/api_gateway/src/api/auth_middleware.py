@@ -19,9 +19,9 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.repositories.sqlalchemy.database import get_session
-from src.infrastructure.repositories.sqlalchemy.user_repository import SQLAlchemyUserRepository
+from src.infrastructure.repositories.sqlalchemy.user_repository import SQLAlchemyUserRepository, UserId
 
-JWT_SECRET = os.getenv("JWT_SECRET", "jobmatch-dev-secret-change-in-prod")
+JWT_SECRET = os.getenv("JWT_SECRET")
 JWT_ALGO   = "HS256"
 
 bearer_scheme = HTTPBearer()
@@ -59,14 +59,14 @@ async def get_current_user(
 
     # Carrega user do banco para ter profile_id e session_id atualizados
     repository = SQLAlchemyUserRepository(session)
-    user       = await repository.find_by_id(uuid.UUID(user_id))
+    user       = await repository.find_by_id(UserId.from_string(user_id))
 
     if user is None:
         raise credentials_exception
 
     return CurrentUser(
-        user_id=str(user.id),
+        user_id=user.id.__str__(),
         email=user.email,
-        profile_id=str(user.profile_id) if user.profile_id else None,
-        session_id=str(user.session_id) if user.session_id else None,
+        profile_id=user.profile_id.__str__() if user.profile_id else None,
+        session_id=user.session_id.__str__() if user.session_id else None,
     )

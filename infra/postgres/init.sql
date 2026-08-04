@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS job_chunks (
 -- Dados relacionais do profile — sem embeddings, sem chunks
 CREATE TABLE IF NOT EXISTS profiles (
     id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id       UUID        REFERENCES users(id) ON DELETE CASCADE,
     current_text  TEXT        NOT NULL,
     status        VARCHAR(50) NOT NULL DEFAULT 'queued'
                   CHECK (status IN ('queued', 'indexed', 'updating', 'error')),

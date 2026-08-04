@@ -11,7 +11,7 @@ class CreateJobInput:
     texto não vazio) acontece em Job.create(), não aqui.
     O Application Layer não duplica validações de domínio.
     """
-
+    user_id: str
     company: str
     title: str
     original_text: str

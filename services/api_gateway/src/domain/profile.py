@@ -3,31 +3,31 @@ Bounded Context: Profile Context
 Aggregate Root: Profile
 
 Decisões de domínio:
-- Profile tem ID próprio — preparado para evolução multi-usuário
-  sem quebrar o contrato do domínio.
+- Profile tem ID próprio e user_id — cada usuário tem seu próprio perfil.
 - Ao atualizar o texto, o Profile é substituído integralmente (always fresh).
   Não existe merge ou atualização parcial — chunks anteriores são descartados
   pelo worker-profile antes de indexar o novo conteúdo.
 - ProfileStatus controla se o profile está pronto para ser usado em análises.
-  Um profile QUEUE não participa de análises.
+  Um profile QUEUED não participa de análises.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
-from src._common.domain.value_objects import UUID
-from src.domain.exceptions import (
-    ProfileError
-)
-from src.domain.value_objects.profile_status import ProfileStatus
-from src._common.domain.aggregate_root import AggregateRoot
 from datetime import datetime, timezone
 
+from src._common.domain.value_objects import UUID
+from src._common.domain.aggregate_root import AggregateRoot
+from src.domain.exceptions import ProfileError
+from src.domain.value_objects.profile_status import ProfileStatus
+from src.domain.user import UserId
+from src.domain.clock import utc_now
 
 # ── Aggregate Root ────────────────────────────────────────────────────────────
 
 class ProfileId(UUID):
     pass
+
 
 @dataclass
 class Profile(AggregateRoot):
@@ -35,6 +35,7 @@ class Profile(AggregateRoot):
     Aggregate Root do Profile Context.
 
     Invariantes protegidas:
+    - user_id é obrigatório — todo perfil pertence a um usuário.
     - current_text é obrigatório e não vazio.
     - status transita apenas por sequências válidas definidas em ProfileStatus.
     - error_reason só pode ser definido quando status é ERROR.
@@ -43,11 +44,10 @@ class Profile(AggregateRoot):
     Regra de negócio explícita (always fresh):
     - Ao receber novo texto via update(), o Profile transita para QUEUED.
     - O worker-profile limpa os chunks anteriores antes de inserir os novos.
-      O domínio não conhece esse detalhe — apenas sinaliza a intenção
-      através do status e do Domain Event ProfileUpdated.
     """
 
     id:           ProfileId
+    user_id:      UserId       # ← vincula ao usuário dono do perfil
     current_text: str
     status:       ProfileStatus
     total_chunks: int | None
@@ -55,24 +55,21 @@ class Profile(AggregateRoot):
     created_at:   datetime
     updated_at:   datetime
 
-    @staticmethod
-    def __timezone_utc() -> datetime:
-        return datetime.now(timezone.utc)
-    
-    # --- Factory method -------------------------------------------------------------
+
+    # ── Factory method ────────────────────────────────────────────────────────
 
     @classmethod
-    def create(cls, text: str) -> 'Profile':
+    def create(cls, user_id: UserId, text: str) -> Profile:
         """
-        Cria um novo Profile com status QUEUE.
-        O Profile nasce aguardando indexação pelo worker-profile.
+        Cria um novo Profile com status QUEUED vinculado ao usuário.
         """
-        cls._validate_required(text, 'current_text')
+        cls._validate_required(text, "current_text")
 
-        now = cls.__timezone_utc()
+        now = cls.utc_now()
 
         return cls(
             id=ProfileId.new(),
+            user_id=user_id,
             current_text=text.strip(),
             status=ProfileStatus.QUEUED,
             total_chunks=None,
@@ -81,61 +78,46 @@ class Profile(AggregateRoot):
             updated_at=now,
         )
 
-    # ---- Comportamentos de domínio ----------------------------------------------------
+    # ── Comportamentos de domínio ─────────────────────────────────────────────
 
     def update(self, new_text: str) -> None:
         """
         Substitui o texto do Profile integralmente e transita para QUEUED.
-
-        Não existe atualização parcial — o texto é sempre substituído por completo.
-        O Domain Event ProfileUpdated será publicado pelo Application Layer
-        para acionar o worker-profile, que limpará os chunks anteriores
-        e reindexará o novo conteúdo.
         """
-        self._validate_required(new_text, 'current_text')
+        self._validate_required(new_text, "current_text")
         self.current_text = new_text.strip()
-        self.status = self.status if self.status == ProfileStatus.QUEUED else self.status.transition_to(ProfileStatus.QUEUED)
+        self.status = (
+            self.status
+            if self.status == ProfileStatus.QUEUED
+            else self.status.transition_to(ProfileStatus.QUEUED)
+        )
         self.total_chunks = None
         self.error_reason = None
-        self.updated_at = self.__timezone_utc()
+        self.updated_at   = utc_now()
 
     def mark_as_indexed(self, total_chunks: int) -> None:
-        """
-        Transita o Profile para INDEXED após o worker-profile
-        concluir o chunking e a geração de embeddings.
-
-        Args:
-            total_chunks: quantidade de chunks gerados e persistidos no PGVector.
-        """
+        """Transita para INDEXED após o worker-profile concluir a indexação."""
         if total_chunks <= 0:
             raise ProfileError(
                 f"total_chunks deve ser maior que zero. Recebido: {total_chunks}"
             )
-        self.status = self.status.transition_to(ProfileStatus.INDEXED)
+        self.status       = self.status.transition_to(ProfileStatus.INDEXED)
         self.total_chunks = total_chunks
         self.error_reason = None
-        self.updated_at = self.__timezone_utc()
+        self.updated_at   = utc_now()
 
     def mark_as_error(self, reason: str) -> None:
-        """
-        Transita o Profile para ERROR com o motivo registrado.
-        O usuário pode submeter novamente — o status retorna a QUEUE
-        na próxima chamada a create() ou update().
-        """
+        """Transita para ERROR com o motivo registrado."""
         self._validate_required(reason, "reason")
-        self.status = self.status.transition_to(ProfileStatus.ERROR)
+        self.status       = self.status.transition_to(ProfileStatus.ERROR)
         self.error_reason = reason.strip()
-        self.updated_at = self.__timezone_utc()
+        self.updated_at   = utc_now()
 
     def is_ready_for_analysis(self) -> bool:
-        """
-        Predicado de domínio — Profile só participa de análise quando indexado.
-        Usado pelo Matching Context antes de iniciar a comparação.
-        """
+        """Profile só participa de análise quando INDEXED."""
         return self.status == ProfileStatus.INDEXED
 
-    # --- Validações internas -----------------------------------------------------
-
+    # ── Validações internas ───────────────────────────────────────────────────
 
     @staticmethod
     def _validate_required(value: str, field_name: str) -> None:

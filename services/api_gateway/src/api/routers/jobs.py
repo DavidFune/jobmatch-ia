@@ -25,11 +25,14 @@ from src.api.schemas import (
 )
 from src.application.create_job import CreateJobInput, CreateJobUseCase
 from src.application.delete_job import DeleteJobInput, DeleteJobUseCase
-from src.domain.value_objects.job_status import JobStatus
 from src.application.get_job_status import GetJobStatusUseCase
+from src.application.list_jobs import ListJobsUseCase, UserId
+
+from src.domain.value_objects.job_status import JobStatus
 from src.infrastructure.repositories.sqlalchemy.database import get_session
 from src.infrastructure.repositories.sqs.sqs_event_publisher import SQSEventPublisher
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_job_repository import SQLAlchemyJobRepository
+from src.api.auth_middleware import CurrentUser, get_current_user
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -62,8 +65,9 @@ def get_event_publisher():
 )
 async def create_job(
     body: CreateJobRequest,
-    repository=Depends(get_job_repository),
-    publisher=Depends(get_event_publisher),
+    current_user: CurrentUser              = Depends(get_current_user),
+    repository:   SQLAlchemyJobRepository = Depends(get_job_repository),
+    publisher:    SQSEventPublisher       = Depends(get_event_publisher),
 ) -> CreateJobResponse:
     """
     Cadastra uma nova vaga e enfileira para indexação assíncrona.
@@ -73,6 +77,7 @@ async def create_job(
     use_case = CreateJobUseCase(repository, publisher)
         
     output   = await use_case.execute(CreateJobInput(
+        user_id=current_user.user_id,
         company=body.company,
         title=body.title,
         original_text=body.original_text,
@@ -90,25 +95,23 @@ async def list_jobs(
         default=None,
         description="Filtrar por status. Omitir para retornar todas.",
     ),
-    repository=Depends(get_job_repository),
+    current_user:  CurrentUser            = Depends(get_current_user),
+    repository:    SQLAlchemyJobRepository = Depends(get_job_repository),
 ) -> list[JobSummaryResponse]:
     """
     Lista vagas cadastradas.
     - Sem ?status → retorna todas
     - Com ?status=indexed → retorna apenas as indexadas (prontas para análise)
     """
-    if status == JobStatus.INDEXED:
-        jobs = await repository.find_indexed()
-    elif status is not None:
-        # Filtro genérico — dataset pequeno, sem impacto de performance
-        all_jobs = await repository.find_all()
-        jobs = [j for j in all_jobs if j.status == status]
-    else:
-        jobs = await repository.find_all()
+    use_case = ListJobsUseCase(repository)
+    jobs     = await use_case.execute(
+        user_id=UserId.from_string(current_user.user_id),
+        status_filter=status,
+    )
  
     return [
         JobSummaryResponse(
-            job_id=str(job.id),
+            job_id=job.id.__str__(),
             company=job.company,
             title=job.title,
             status=job.status.value,

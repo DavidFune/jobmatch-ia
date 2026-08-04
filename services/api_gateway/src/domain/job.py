@@ -12,8 +12,10 @@ Decisões de domínio:
 
 from __future__ import annotations
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
+from src.domain.clock import utc_now
 from src.domain.value_objects.job_status import JobStatus
+from src.domain.user import UserId
 from src._common.domain.value_objects import UUID
 from src.domain.exceptions import JobError
 
@@ -40,6 +42,7 @@ class Job:
     """
 
     id:            JobId
+    user_id:       UserId
     company:       str
     title:         str
     original_text: str
@@ -51,7 +54,7 @@ class Job:
     #----- Factory Method -----------------------------------------
 
     @classmethod
-    def create(cls, company: str, title: str, original_text: str) -> Job:
+    def create(cls, user_id: UserId, company: str, title: str, original_text: str) -> Job:
         """
         Único ponto de criação de uma Job nova.
 
@@ -63,9 +66,10 @@ class Job:
         cls._validate_required(title, "title")
         cls._validate_required(original_text, "original_text")
 
-        now = cls.__timezone_utc()
+        now = utc_now()
         return cls(
-            id=UUID.new(),
+            id=JobId.new(),
+            user_id= user_id,
             company=company,
             title=title,
             original_text=original_text,
@@ -76,9 +80,6 @@ class Job:
         )
     
     #----- Comportamento de dominio -----------------------------------------
-    @staticmethod
-    def __timezone_utc() -> datetime:
-        return datetime.now(timezone.utc)
 
     def mark_as_indexed(self) -> None:
         """
@@ -88,7 +89,7 @@ class Job:
 
         self.status = self.status.transition_to(JobStatus.INDEXED)
         self.error_reason = None
-        self.updated_at = self.__timezone_utc()
+        self.updated_at = utc_now()
 
     def mark_as_error(self, reason: str) -> None:
         """
@@ -100,7 +101,7 @@ class Job:
         self._validate_required(reason, 'reason')
         self.status = self.status.transition_to(JobStatus.ERROR)
         self.error_reason = reason
-        self.updated_at = self.__timezone_utc()
+        self.updated_at = utc_now()
 
     def is_ready_for_analysis(self) -> bool:
             """
