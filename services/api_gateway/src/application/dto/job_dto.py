@@ -31,6 +31,7 @@ class CreateJobOutput:
 
 @dataclass(frozen=True)
 class DeleteJobInput:
+    user_id: str
     job_id: str
 
 

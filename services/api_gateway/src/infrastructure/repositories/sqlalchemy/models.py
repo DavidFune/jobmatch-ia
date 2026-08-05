@@ -26,6 +26,7 @@ class JobModel(Base):
     __tablename__ = "jobs"
 
     id            = Column(UUID(as_uuid=True), primary_key=True)
+    user_id       = Column(UUID(as_uuid=True), nullable=True, index=True)
     company       = Column(String(255), nullable=False)
     title         = Column(String(255), nullable=False)
     original_text = Column(Text, nullable=False)
@@ -45,6 +46,7 @@ class ProfileModel(Base):
     __tablename__ = "profiles"
 
     id            = Column(UUID(as_uuid=True), primary_key=True)
+    user_id       = Column(UUID(as_uuid=True), nullable=True, index=True)
     current_text  = Column(Text, nullable=False)
     status        = Column(String(50), nullable=False, default="queue")
     total_chunks  = Column(Integer, nullable=True)

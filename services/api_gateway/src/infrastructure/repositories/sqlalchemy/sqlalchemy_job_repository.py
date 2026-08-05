@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.job import Job, JobId, JobStatus
-from src.domain.ports.job_repository import JobRepository
+from src.domain.ports.job_repository import JobRepository, UserId
 from src.infrastructure.repositories.sqlalchemy.models import JobModel
 
 
@@ -63,6 +63,7 @@ class SQLAlchemyJobRepository(JobRepository):
         """
         return Job(
             id=JobId.from_string(str(model.id)),
+            user_id=UserId.from_string(str(model.user_id)),
             company=model.company,
             title=model.title,
             original_text=model.original_text,
@@ -87,15 +88,36 @@ class SQLAlchemyJobRepository(JobRepository):
         await self._session.merge(model)
         await self._session.commit()
 
-    async def find_by_id(self, job_id: JobId) -> Job | None:
+    async def find_by_id(self, user_id: UserId, job_id: JobId) -> Job | None:
         """
         Busca uma Job pelo ID. Retorna None se não encontrada.
         """
         result = await self._session.execute(
-            select(JobModel).where(JobModel.id == job_id.value.__str__())
+            select(JobModel).where(JobModel.user_id ==user_id.__str__(), JobModel.id == job_id.value.__str__())
         )
         model = result.scalar_one_or_none()
         return self._to_domain(model) if model else None
+
+    async def find_by_user_id(
+        self,
+        user_id:       UserId,
+        status_filter: JobStatus | None = None,
+    ) -> list[Job]:
+        """
+        Lista todas as vagas do usuário com filtro opcional de status.
+        Ordenadas por data de criação decrescente — mais recentes primeiro.
+        """
+        query = (
+            select(JobModel)
+            .where(JobModel.user_id == user_id.__str__())
+            .order_by(JobModel.created_at.desc())
+        )
+
+        if status_filter is not None:
+            query = query.where(JobModel.status == status_filter.value)
+
+        result = await self._session.execute(query)
+        return [self._to_domain(model) for model in result.scalars().all()]
 
     async def find_all(self) -> list[Job]:
         """
@@ -107,36 +129,49 @@ class SQLAlchemyJobRepository(JobRepository):
         )
         return [self._to_domain(m) for m in result.scalars().all()]
 
-    async def find_indexed(self) -> list[Job]:
+    async def find_indexed(self, user_id: UserId) -> list[Job]:
         """
         Retorna apenas Jobs com status INDEXED.
         Usado pelo Matching Context — só vagas indexadas participam de análise.
         """
         result = await self._session.execute(
             select(JobModel)
-            .where(JobModel.status == JobStatus.INDEXED.value)
+            .where(
+                JobModel.user_id ==user_id.__str__(), 
+                JobModel.status == JobStatus.INDEXED.value
+            )
             .order_by(JobModel.created_at.desc())
         )
         return [self._to_domain(m) for m in result.scalars().all()]
 
-    async def delete(self, job_id: JobId) -> None:
+    async def delete(self, user_id: UserId, job_id: JobId) -> None:
         """
         Remove uma Job pelo ID.
 
         Chunks associados no PGVector são removidos pelo worker-vagas
         ao consumir o evento JobDeleted — não é responsabilidade desta camada.
         """
-        model = await self._session.get(JobModel, job_id.value.__str__())
+        result = await self._session.execute(
+            select(JobModel.id).where(
+                JobModel.user_id ==user_id.__str__(), 
+                JobModel.id == job_id.value.__str__()
+            )
+        )
+        model = result.scalar_one_or_none()
+        
         if model:
             await self._session.delete(model)
             await self._session.commit()
 
-    async def exists(self, job_id: JobId) -> bool:
+    async def exists(self, user_id: UserId, job_id: JobId) -> bool:
         """
         Verifica existência sem carregar o objeto completo.
         Mais eficiente que find_by_id quando só precisamos confirmar existência.
         """
         result = await self._session.execute(
-            select(JobModel.id).where(JobModel.id == job_id.value.__str__())
+            select(JobModel.id).where(
+                JobModel.user_id ==user_id.__str__(), 
+                JobModel.id == job_id.value.__str__()
+            )
         )
         return result.scalar_one_or_none() is not None

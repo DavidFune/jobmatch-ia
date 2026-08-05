@@ -65,7 +65,7 @@ class Profile(AggregateRoot):
         """
         cls._validate_required(text, "current_text")
 
-        now = cls.utc_now()
+        now = utc_now()
 
         return cls(
             id=ProfileId.new(),

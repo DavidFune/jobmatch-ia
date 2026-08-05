@@ -51,15 +51,16 @@ class DeleteJobUseCase:
             4. Publica JobDeleted — worker-vagas remove chunks do PGVector
         """
         job_id = JobId.from_string(input_data.job_id)
+        user_id = JobId.from_string(input_data.user_id)
 
         # Verifica existência antes de deletar
-        if not await self._job_repository.exists(job_id):
+        if not await self._job_repository.exists(user_id, job_id):
             raise JobNotFoundError(
                 f"Job não encontrada: '{input_data.job_id}'"
             )
 
         # Deleta do banco — persistência antes da publicação
-        await self._job_repository.delete(job_id)
+        await self._job_repository.delete(user_id, job_id)
 
         # Publica evento — worker-vagas limpa chunks no PGVector
         await self._event_publisher.publish_job_deleted(

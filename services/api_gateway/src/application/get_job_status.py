@@ -21,7 +21,7 @@ class GetJobStatusUseCase:
     def __init__(self, job_repository: JobRepository) -> None:
         self._job_repository = job_repository
 
-    async def execute(self, job_id_raw: str) -> GetJobStatusOutput:
+    async def execute(self, user_id: UserId, job_id: JobId) -> GetJobStatusOutput:
         """
         Retorna o status atual da Job.
 
@@ -29,7 +29,7 @@ class GetJobStatusUseCase:
         mapeado para HTTP 404 pelo FastAPI router.
         """
         job_id = JobId.from_string(job_id_raw)
-        job    = await self._job_repository.find_by_id(job_id)
+        job    = await self._job_repository.find_by_id(user_id, job_id)
 
         if job is None:
             raise JobNotFoundError(f"Job não encontrada: '{job_id_raw}'")

@@ -42,7 +42,7 @@ class JobRepository(ABC):
         """
 
     @abstractmethod
-    async def find_by_id(self, job_id: JobId) -> Job | None:
+    async def find_by_id(self, user_id: UserId, job_id: JobId) -> Job | None:
         """
         Busca uma Job pelo seu identificador.
 
@@ -53,7 +53,7 @@ class JobRepository(ABC):
 
     @abstractmethod
     async def find_by_user_id(
-        user_id: UserId, status_filter
+        user_id: UserId, status_filter: JobStatus
     ) -> list[Job]:
         """
         Retorna todas as Jobs cadastradas por usuário, com filtro de status.
@@ -72,7 +72,7 @@ class JobRepository(ABC):
         """
 
     @abstractmethod
-    async def find_indexed(self) -> list[Job]:
+    async def find_indexed(self, user_id: UserId) -> list[Job]:
         """
         Retorna apenas as Jobs com status INDEXED.
 
@@ -83,7 +83,7 @@ class JobRepository(ABC):
         """
 
     @abstractmethod
-    async def delete(self, job_id: JobId) -> None:
+    async def delete(self, user_id: UserId, job_id: JobId) -> None:
         """
         Remove uma Job pelo seu identificador.
 
@@ -94,7 +94,7 @@ class JobRepository(ABC):
         """
 
     @abstractmethod
-    async def exists(self, job_id: JobId) -> bool:
+    async def exists(self, user_id: UserId, job_id: JobId) -> bool:
         """
         Verifica se uma Job existe sem carregar o objeto completo.
 

@@ -4,10 +4,9 @@ Use Case: ListJobsUseCase — lista as vagas do usuário com filtro opcional de 
 
 from __future__ import annotations
 
-import uuid
 from dataclasses import dataclass
 
-from domain.ports.job_repository import JobRepository
+from src.domain.ports.job_repository import JobRepository, UserId
 
 
 @dataclass(frozen=True)
@@ -25,7 +24,7 @@ class ListJobsUseCase:
 
     async def execute(
         self,
-        user_id:       uuid.UUID,
+        user_id:       UserId,
         status_filter: str | None = None,
     ) -> list[JobSummaryOutput]:
         """

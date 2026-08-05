@@ -60,6 +60,7 @@ class CreateJobUseCase:
 
         # 1. Criar objeto de domínio — validações acontecem aqui
         job = Job.create(
+            user_id=input_data.user_id,
             company=input_data.company,
             title=input_data.title,
             original_text=input_data.original_text
@@ -80,6 +81,6 @@ class CreateJobUseCase:
 
         # 4. Retornar apenas o necessário — job_id para polling + status atual
         return CreateJobOutput(
-            job_id=str(job.id),
+            job_id=job.id.__str__(),
             status=job.status.value,
         )

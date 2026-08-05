@@ -25,7 +25,7 @@ from src.api.schemas import (
 )
 from src.application.create_job import CreateJobInput, CreateJobUseCase
 from src.application.delete_job import DeleteJobInput, DeleteJobUseCase
-from src.application.get_job_status import GetJobStatusUseCase
+from src.application.get_job_status import GetJobStatusUseCase, JobId
 from src.application.list_jobs import ListJobsUseCase, UserId
 
 from src.domain.value_objects.job_status import JobStatus
@@ -128,6 +128,7 @@ async def list_jobs(
 )
 async def get_job_status(
     job_id: str,
+    current_user: CurrentUser=Depends(get_current_user),
     repository=Depends(get_job_repository),
 ) -> JobStatusResponse:
     """
@@ -136,7 +137,11 @@ async def get_job_status(
     queued → indexed | error
     """
     use_case = GetJobStatusUseCase(repository)
-    output   = await use_case.execute(job_id)
+    output   = await use_case.execute(
+        job_id_raw=JobId.from_string(job_id),
+        user_id=UserId.from_string(current_user.user_id),
+
+    )
     return JobStatusResponse(
         job_id=output.job_id,
         status=output.status,
@@ -152,6 +157,7 @@ async def get_job_status(
 )
 async def delete_job(
     job_id: str,
+    current_user: CurrentUser=Depends(get_current_user),
     repository=Depends(get_job_repository),
     publisher=Depends(get_event_publisher),
 ) -> DeleteJobResponse:
@@ -161,5 +167,5 @@ async def delete_job(
     Analyses associadas não são removidas automaticamente.
     """
     use_case = DeleteJobUseCase(repository, publisher)
-    output   = await use_case.execute(DeleteJobInput(job_id=job_id))
+    output   = await use_case.execute(DeleteJobInput(user_id=current_user.user_id, job_id=job_id))
     return DeleteJobResponse(job_id=output.job_id, deleted=output.deleted)
