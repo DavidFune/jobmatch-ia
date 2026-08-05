@@ -2,7 +2,7 @@ from datetime import timezone
 
 import pytest
 
-from src.domain.profile import Profile
+from src.domain.profile import Profile, UserId
 from src.domain.exceptions import (
     ProfileError,
     InvalidProfileStatusTransitionError,
@@ -11,7 +11,8 @@ from src.domain.value_objects.profile_status import ProfileStatus
 
 
 def make_profile(text: str = "experiência em backend") -> Profile:
-    return Profile.create(text)
+    user_id = UserId.new()
+    return Profile.create(user_id,text)
 
 
 class TestProfileCreate:
@@ -24,8 +25,10 @@ class TestProfileCreate:
         assert profile.error_reason is None
 
     def test_create_strips_surrounding_whitespace_from_text(self):
-        profile = Profile.create("  texto com espaços  ")
+        user_id = UserId.new()
+        profile = Profile.create(user_id, "  texto com espaços  ")
 
+        assert user_id.__eq__(profile.user_id)
         assert profile.current_text == "texto com espaços"
 
     def test_create_sets_created_at_equal_to_updated_at(self):
@@ -42,8 +45,9 @@ class TestProfileCreate:
 
     @pytest.mark.parametrize("text", ["", "   ", None])
     def test_create_raises_when_text_is_missing(self, text):
+        user_id = UserId.new()
         with pytest.raises(ProfileError):
-            Profile.create(text)
+            Profile.create(user_id, text)
 
 
 class TestProfileUpdate:

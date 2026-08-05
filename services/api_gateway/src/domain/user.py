@@ -15,8 +15,8 @@ from src._common.domain.value_objects import UUID
 from dataclasses import dataclass
 from datetime import datetime
 
-from domain.clock import utc_now
-from domain.exceptions import (
+from src.domain.clock import utc_now
+from src.domain.exceptions import (
     EmailNotVerifiedError,
     InvalidPasswordError,
     UserAlreadyVerifiedError,

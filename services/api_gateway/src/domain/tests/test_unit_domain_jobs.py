@@ -2,7 +2,7 @@ from datetime import timezone
 
 import pytest
 
-from src.domain.job import Job
+from src.domain.job import Job, UserId
 from src.domain.exceptions import (
     JobError,
     InvalidStatusTransitionError,
@@ -11,7 +11,8 @@ from src.domain.value_objects.job_status import JobStatus
 
 
 def make_job() -> Job:
-    return Job.create(company="Acme Corp", title="Backend Engineer", original_text="vaga...")
+    user_id = UserId.new()
+    return Job.create(user_id, company="Acme Corp", title="Backend Engineer", original_text="vaga...")
 
 
 class TestJobCreate:
@@ -38,18 +39,21 @@ class TestJobCreate:
 
     @pytest.mark.parametrize("company", ["", "   ", None])
     def test_create_raises_when_company_is_missing(self, company):
+        user_id = UserId.new()
         with pytest.raises(JobError):
-            Job.create(company=company, title="Backend Engineer", original_text="vaga...")
+            Job.create(user_id, company=company, title="Backend Engineer", original_text="vaga...")
 
     @pytest.mark.parametrize("title", ["", "   ", None])
     def test_create_raises_when_title_is_missing(self, title):
+        user_id = UserId.new()
         with pytest.raises(JobError):
-            Job.create(company="Acme Corp", title=title, original_text="vaga...")
+            Job.create(user_id, company="Acme Corp", title=title, original_text="vaga...")
 
     @pytest.mark.parametrize("original_text", ["", "   ", None])
     def test_create_raises_when_original_text_is_missing(self, original_text):
+        user_id = UserId.new()
         with pytest.raises(JobError):
-            Job.create(company="Acme Corp", title="Backend Engineer", original_text=original_text)
+            Job.create(user_id, company="Acme Corp", title="Backend Engineer", original_text=original_text)
 
 
 class TestJobMarkAsIndexed:
