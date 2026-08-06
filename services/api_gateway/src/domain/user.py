@@ -35,15 +35,12 @@ class User:
     - email é único no sistema
     - password_hash nunca é plaintext
     - email_verified deve ser True para acessar o sistema
-    - profile_id e session_id são opcionais — preenchidos após uso
     """
 
     id:             UserId
     email:          str
     email_verified: bool
     password_hash:  str
-    profile_id:     UUID | None
-    session_id:     UUID | None
     created_at:     datetime
     updated_at:     datetime
 
@@ -56,8 +53,6 @@ class User:
             email=email.lower().strip(),
             email_verified=False,
             password_hash=password_hash,
-            profile_id=None,
-            session_id=None,
             created_at=now,
             updated_at=now,
         )
@@ -78,16 +73,6 @@ class User:
                 f"Email '{self.email}' não verificado. "
                 f"Verifique sua caixa de entrada."
             )
-
-    def link_profile(self, profile_id: UUID) -> None:
-        """Vincula o perfil ao usuário."""
-        self.profile_id = profile_id
-        self.updated_at = utc_now()
-
-    def link_session(self, session_id: UUID) -> None:
-        """Vincula a sessão do agente ao usuário."""
-        self.session_id = session_id
-        self.updated_at = utc_now()
 
     def reset_session(self) -> None:
         """Remove a sessão — usuário começa conversa do zero."""

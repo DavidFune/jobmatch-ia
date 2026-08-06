@@ -14,7 +14,7 @@ nunca processa uma Job que ainda não existe no banco.
 """
 
 from __future__ import annotations
-from src.domain.job import Job
+from src.domain.job import Job, ProfileId
 from src.domain.events import JobCreated
 from src.domain.ports.job_repository import JobRepository
 from src.domain.ports.event_publisher import EventPublisher
@@ -60,7 +60,7 @@ class CreateJobUseCase:
 
         # 1. Criar objeto de domínio — validações acontecem aqui
         job = Job.create(
-            user_id=input_data.user_id,
+            profile_id=ProfileId.from_string(input_data.profile_id),
             company=input_data.company,
             title=input_data.title,
             original_text=input_data.original_text

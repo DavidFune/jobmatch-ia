@@ -42,6 +42,7 @@ class JobCreated(DomainEvent):
     - company + title: para contexto no chunking semântico
     - original_text: conteúdo a ser indexado
     """
+    profile_id:    str = ""
     job_id:        str = ""
     company:       str = ""
     title:         str = ""

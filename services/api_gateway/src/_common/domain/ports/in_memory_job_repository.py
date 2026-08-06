@@ -10,7 +10,7 @@ Não usa banco, não usa SQLAlchemy, não precisa de infraestrutura rodando.
 
 from __future__ import annotations
 
-from src.domain.job import Job, JobId, JobStatus, UserId
+from src.domain.job import Job, JobId, JobStatus, ProfileId
 from src.domain.ports.job_repository import JobRepository
 
 
@@ -27,17 +27,25 @@ class InMemoryJobRepository(JobRepository):
     async def save(self, job: Job) -> None:
         self._store[str(job.id)] = job
 
-    async def find_by_id(self, user_id: UserId, job_id: JobId) -> Job | None:
-        return self._store.get(str(job_id))
+    async def find_by_id(self, profile_id: ProfileId, job_id: JobId) -> Job | None:
+        job = self._store.get(str(job_id), None)
 
-    async def find_by_user_id(
+        if job == None:
+            return None
+        
+        if not job.profile_id.__eq__(profile_id):
+            raise Exception("Perfil não relacionado a Vaga")
+
+        return job
+
+    async def find_by_profile_id(
         self,
-        user_id:       UserId,
+        profile_id:       ProfileId,
         status_filter: JobStatus | None = None,
     ) -> list[Job]:
         jobs = [
             job for job in self._store.values()
-            if job.user_id.__eq__(user_id)
+            if job.profile_id.__eq__(profile_id)
             and (status_filter is None or job.status == status_filter)
         ]
         return jobs
@@ -45,20 +53,20 @@ class InMemoryJobRepository(JobRepository):
     async def find_all(self) -> list[Job]:
         return list(self._store.values())
 
-    async def find_indexed(self, user_id: UserId) -> list[Job]:
+    async def find_indexed(self, profile_id: ProfileId) -> list[Job]:
         return [
             job for job in self._store.values()
-            if job.status == JobStatus.INDEXED and job.user_id.__eq__(user_id)
+            if job.status == JobStatus.INDEXED and job.profile_id.__eq__(profile_id)
         ]
 
-    async def delete(self, user_id: UserId, job_id: JobId) -> None:
+    async def delete(self, profile_id: ProfileId, job_id: JobId) -> None:
         job = self._store.get(job_id.__str__(), None)
-        if job and job.user_id.__eq__(user_id):
+        if job and job.profile_id.__eq__(profile_id):
             self._store.pop(str(job_id), None)
 
-    async def exists(self, user_id: UserId, job_id: JobId) -> bool:
+    async def exists(self, profile_id: ProfileId, job_id: JobId) -> bool:
         job = self._store.get(job_id.__str__(), None)
-        if job and job.user_id.__eq__(user_id):
+        if job and job.profile_id.__eq__(profile_id):
             return True
         return False
 

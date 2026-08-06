@@ -81,7 +81,7 @@ async def db_session(session_factory) -> AsyncSession:
         yield session
         # Cleanup após o teste — ordem importa por causa das FKs
         await session.execute(__import__("sqlalchemy", fromlist=["text"]).text(
-            "TRUNCATE TABLE analyses, job_chunks, profile_chunks, jobs, profiles RESTART IDENTITY CASCADE"
+            "TRUNCATE TABLE analyses, job_chunks, profile_chunks, jobs, profiles, users RESTART IDENTITY CASCADE"
         ))
         await session.commit()
 
@@ -146,30 +146,43 @@ def receive_messages(sqs_client, queue_url: str, max_messages: int = 1) -> list[
     return [json.loads(msg["Body"]) for msg in messages]
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+from dataclasses import dataclass
 
-async def insert_user(db_session, user_id: UserId, job_id: JobId) -> None:
-    """Insere Job mínima no banco para os testes."""
+@dataclass()
+class UserInput:
+    id: str
+    email: str
+    email_verified: bool
+    password_hash: str
+
+async def insert_user(db_session, user: UserInput) -> None:
+    """Insere User mínima no banco para os testes."""
     await db_session.execute(text("""
-        INSERT INTO users (id, email, email_verified, password_hash, profile_id, session_id, created_at, updated_at)
-        VALUES (:id, ':email', ':email_verified', ':password_hash', ':profile_id', ':session_id', NOW(), NOW())
+        INSERT INTO users (id, email, email_verified, password_hash, created_at, updated_at)
+        VALUES (:id, :email, :email_verified, :password_hash, NOW(), NOW())
         ON CONFLICT (id) DO NOTHING
-    """), {"id": job_id.__str__()})
+    """), {
+        "id": user.id, 
+        "email": user.email, 
+        "email_verified": user.email_verified, 
+        "password_hash": user.password_hash
+    })
     await db_session.commit()
 
-async def insert_job(db_session, user_id: UserId, job_id: JobId) -> None:
+async def insert_job(db_session, job_id: JobId, profile_id: ProfileId) -> None:
     """Insere Job mínima no banco para os testes."""
     await db_session.execute(text("""
-        INSERT INTO jobs (id, company, title, original_text, status, created_at, updated_at)
-        VALUES (:id, :user_id, 'Empresa Teste', 'Cargo Teste', 'Texto da vaga', 'queued', NOW(), NOW())
+        INSERT INTO jobs (id, profile_id, company, title, original_text, status, created_at, updated_at)
+        VALUES (:id, :profile_id, 'Empresa Teste', 'Cargo Teste', 'Texto da vaga', 'queued', NOW(), NOW())
         ON CONFLICT (id) DO NOTHING
-    """), {"id": job_id.__str__(), "user_id": user_id.__str__()})
+    """), {"id": job_id.__str__(), "profile_id": profile_id.__str__()})
     await db_session.commit()
 
 
 async def insert_profile(db_session, user_id: UserId, profile_id: ProfileId) -> None:
     """Insere Profile mínimo no banco para os testes."""
     await db_session.execute(text("""
-        INSERT INTO profiles (id, current_text, status, created_at, updated_at)
+        INSERT INTO profiles (id, user_id, current_text, status, created_at, updated_at)
         VALUES (:id, :user_id, 'Texto do perfil', 'queued', NOW(), NOW())
         ON CONFLICT (id) DO NOTHING
     """), {"id": profile_id.__str__(), "user_id": user_id.__str__()})

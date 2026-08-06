@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.domain.ports.job_repository import JobRepository, UserId
+from src.domain.ports.job_repository import JobRepository, ProfileId
 
 
 @dataclass(frozen=True)
@@ -24,18 +24,18 @@ class ListJobsUseCase:
 
     async def execute(
         self,
-        user_id:       UserId,
+        profile_id:       ProfileId,
         status_filter: str | None = None,
     ) -> list[JobSummaryOutput]:
         """
         Lista todas as vagas do usuário.
 
         Args:
-            user_id:       filtra vagas do usuário autenticado
+            profile_id:       filtra vagas por perfil do usuário autenticado
             status_filter: filtra por status (queued, indexed, error)
         """
-        jobs = await self._job_repository.find_by_user_id(
-            user_id=user_id,
+        jobs = await self._job_repository.find_by_profile_id(
+            profile_id=profile_id,
             status_filter=status_filter,
         )
 

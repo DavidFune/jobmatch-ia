@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from src.domain.clock import utc_now
 from src.domain.value_objects.job_status import JobStatus
-from src.domain.user import UserId
+from src.domain.profile import ProfileId
 from src._common.domain.value_objects import UUID
 from src.domain.exceptions import JobError
 
@@ -42,7 +42,7 @@ class Job:
     """
 
     id:            JobId
-    user_id:       UserId
+    profile_id:       ProfileId
     company:       str
     title:         str
     original_text: str
@@ -54,7 +54,7 @@ class Job:
     #----- Factory Method -----------------------------------------
 
     @classmethod
-    def create(cls, user_id: UserId, company: str, title: str, original_text: str) -> Job:
+    def create(cls, profile_id: ProfileId, company: str, title: str, original_text: str) -> Job:
         """
         Único ponto de criação de uma Job nova.
 
@@ -69,7 +69,7 @@ class Job:
         now = utc_now()
         return cls(
             id=JobId.new(),
-            user_id= user_id,
+            profile_id= profile_id,
             company=company,
             title=title,
             original_text=original_text,

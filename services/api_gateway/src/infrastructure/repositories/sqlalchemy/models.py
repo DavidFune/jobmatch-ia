@@ -11,8 +11,6 @@ class UserModel(Base):
     email           = Column(String(255), unique=True, nullable=False)
     email_verified  = Column(Boolean, nullable=False, default=False)
     password_hash   = Column(String(255), nullable=False)
-    profile_id      = Column(UUID(as_uuid=True), nullable=True)
-    session_id      = Column(UUID(as_uuid=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False)
     updated_at = Column(DateTime(timezone=True), nullable=False)
 class JobModel(Base):
@@ -26,7 +24,7 @@ class JobModel(Base):
     __tablename__ = "jobs"
 
     id            = Column(UUID(as_uuid=True), primary_key=True)
-    user_id       = Column(UUID(as_uuid=True), nullable=True, index=True)
+    profile_id       = Column(UUID(as_uuid=True), nullable=True, index=True)
     company       = Column(String(255), nullable=False)
     title         = Column(String(255), nullable=False)
     original_text = Column(Text, nullable=False)
