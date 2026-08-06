@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import pytest
 
+from src.domain.user import UserId
+from src.domain.job import JobId
 from src.application.create_job import CreateJobInput, CreateJobUseCase
 from src.application.delete_job import DeleteJobInput, DeleteJobUseCase, JobNotFoundError
 from src._common.domain.ports.in_memory_job_repository import InMemoryJobRepository
@@ -54,11 +56,12 @@ async def test_delete_job_removes_from_repository(
     job_repository: InMemoryJobRepository,
 ) -> None:
     """Job deve ser removida do repositório após deleção."""
+    user_id = UserId.new().__str__()
     created = await create_use_case.execute(
-        CreateJobInput(company="Acme", title="Dev", original_text="...")
+        CreateJobInput(user_id=user_id, company="Acme", title="Dev", original_text="...")
     )
 
-    await delete_use_case.execute(DeleteJobInput(job_id=created.job_id))
+    await delete_use_case.execute(DeleteJobInput(user_id=user_id, job_id=created.job_id))
 
     assert job_repository.count() == 0
 
@@ -69,11 +72,12 @@ async def test_delete_job_returns_correct_output(
     delete_use_case: DeleteJobUseCase,
 ) -> None:
     """Output deve confirmar deleção com o job_id correto."""
+    user_id = UserId.new().__str__()
     created = await create_use_case.execute(
-        CreateJobInput(company="Acme", title="Dev", original_text="...")
+        CreateJobInput(user_id=user_id, company="Acme", title="Dev", original_text="...")
     )
 
-    output = await delete_use_case.execute(DeleteJobInput(job_id=created.job_id))
+    output = await delete_use_case.execute(DeleteJobInput(user_id=user_id, job_id=created.job_id))
 
     assert output.job_id  == created.job_id
     assert output.deleted is True
@@ -86,12 +90,13 @@ async def test_delete_job_publishes_job_deleted_event(
     event_publisher: InMemoryEventPublisher,
 ) -> None:
     """Deve publicar exatamente um evento JobDeleted."""
+    user_id = UserId.new().__str__()
     created = await create_use_case.execute(
-        CreateJobInput(company="Acme", title="Dev", original_text="...")
+        CreateJobInput(user_id=user_id, company="Acme", title="Dev", original_text="...")
     )
     event_publisher.clear()  # Limpa o JobCreated do create
 
-    await delete_use_case.execute(DeleteJobInput(job_id=created.job_id))
+    await delete_use_case.execute(DeleteJobInput(user_id=user_id, job_id=created.job_id))
 
     assert len(event_publisher.job_deleted_events) == 1
     assert event_publisher.job_deleted_events[0].job_id == created.job_id
@@ -104,14 +109,15 @@ async def test_delete_job_does_not_affect_other_jobs(
     job_repository: InMemoryJobRepository,
 ) -> None:
     """Deletar uma Job não deve afetar outras Jobs existentes."""
+    user_id = UserId.new().__str__()
     created_1 = await create_use_case.execute(
-        CreateJobInput(company="Acme", title="Job 1", original_text="...")
+        CreateJobInput(user_id=user_id, company="Acme", title="Job 1", original_text="...")
     )
     created_2 = await create_use_case.execute(
-        CreateJobInput(company="Beta", title="Job 2", original_text="...")
+        CreateJobInput(user_id=user_id, company="Beta", title="Job 2", original_text="...")
     )
 
-    await delete_use_case.execute(DeleteJobInput(job_id=created_1.job_id))
+    await delete_use_case.execute(DeleteJobInput(user_id=user_id, job_id=created_1.job_id))
 
     assert job_repository.count() == 1
     remaining = await job_repository.find_all()
@@ -125,10 +131,11 @@ async def test_delete_job_raises_when_not_found(
     delete_use_case: DeleteJobUseCase,
 ) -> None:
     """Job inexistente deve lançar JobNotFoundError."""
-    import uuid
+    user_id = UserId.new().__str__()
+    job_id = JobId.new().__str__()
     with pytest.raises(JobNotFoundError):
         await delete_use_case.execute(
-            DeleteJobInput(job_id=str(uuid.uuid4()))
+            DeleteJobInput(user_id=user_id, job_id=job_id)
         )
 
 
@@ -138,10 +145,11 @@ async def test_delete_job_does_not_publish_event_when_not_found(
     event_publisher: InMemoryEventPublisher,
 ) -> None:
     """Nenhum evento deve ser publicado se a Job não existe."""
-    import uuid
+    user_id = UserId.new().__str__()
+    job_id = JobId.new().__str__()
     with pytest.raises(JobNotFoundError):
         await delete_use_case.execute(
-            DeleteJobInput(job_id=str(uuid.uuid4()))
+            DeleteJobInput(user_id=user_id, job_id=job_id)
         )
 
     assert event_publisher.total_published() == 0

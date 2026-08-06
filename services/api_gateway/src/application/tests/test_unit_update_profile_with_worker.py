@@ -25,7 +25,7 @@ import pytest
 from src.application.update_profile import UpdateProfileUseCase
 from src.application.dto.profile_dto import UpdateProfileInput
 from src.application.get_profile import GetProfileUseCase
-from src.domain.profile import ProfileId, ProfileStatus
+from src.domain.profile import ProfileId, ProfileStatus, UserId
 from src._common.domain.ports.in_memory_profile_repository import InMemoryProfileRepository
 from src._common.domain.ports.in_memory_event_publisher import InMemoryEventPublisher
 
@@ -105,21 +105,22 @@ async def test_full_flow_submit_index_update(
     Após indexação, a atualização deve transitar INDEXED → QUEUED.
     """
     # 1. Usuário submete perfil
-    created = await use_case.execute(UpdateProfileInput(text="Perfil v1"))
+    user_id = UserId.new()
+    created = await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil v1"))
     assert created.status == ProfileStatus.QUEUED.value
 
     # 2. Worker processa e indexa (simula consumo da fila SQS)
     await simulate_worker_indexed(profile_repository, created.profile_id)
 
-    profile = await profile_repository.find_current()
+    profile = await profile_repository.find_current(user_id)
     assert profile.status == ProfileStatus.INDEXED
 
     # 3. Usuário atualiza o perfil - volta para fila
-    updated = await use_case.execute(UpdateProfileInput(text="Perfil v2"))
+    updated = await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil v2"))
     assert updated.status        == ProfileStatus.QUEUED.value
     assert updated.is_new_profile is False
 
-    profile = await profile_repository.find_current()
+    profile = await profile_repository.find_current(user_id)
     assert profile.current_text == "Perfil v2"
     assert profile.total_chunks is None  # resetado na atualização
 
@@ -134,9 +135,10 @@ async def test_full_flow_publishes_event_on_each_submit(
     Cada submissão deve publicar um ProfileUpdated — independente do status.
     O worker-perfil precisa do evento para iniciar (ou reiniciar) a indexação.
     """
-    created = await use_case.execute(UpdateProfileInput(text="Perfil v1"))
+    user_id = UserId.new()
+    created = await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil v1"))
     await simulate_worker_indexed(profile_repository, created.profile_id)
-    await use_case.execute(UpdateProfileInput(text="Perfil v2"))
+    await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil v2"))
 
     # Dois eventos: um na criação, um na atualização
     assert len(event_publisher.profile_updated_events) == 2
@@ -153,15 +155,15 @@ async def test_full_flow_worker_reindexes_after_update(
     Após atualização, o worker re-indexa e o Profile volta para INDEXED.
     total_chunks reflete o novo valor da re-indexação.
     """
-    created = await use_case.execute(UpdateProfileInput(text="Perfil v1"))
+    user_id = UserId.new()
+    created = await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil v1"))
     await simulate_worker_indexed(profile_repository, created.profile_id, total_chunks=8)
-
-    await use_case.execute(UpdateProfileInput(text="Perfil v2"))
+    await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil v2"))
 
     # Worker re-indexa o novo texto
     await simulate_worker_indexed(profile_repository, created.profile_id, total_chunks=15)
 
-    profile = await profile_repository.find_current()
+    profile = await profile_repository.find_current(user_id)
     assert profile.status       == ProfileStatus.INDEXED
     assert profile.total_chunks == 15
     assert profile.current_text == "Perfil v2"
@@ -177,19 +179,20 @@ async def test_multiple_updates_after_indexing(
     Múltiplas atualizações após indexação — cada uma dispara nova indexação.
     O repositório deve conter apenas um Profile ao final.
     """
-    created = await use_case.execute(UpdateProfileInput(text="Perfil v1"))
+    user_id = UserId.new()
+    created = await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil v1"))
     await simulate_worker_indexed(profile_repository, created.profile_id)
 
-    await use_case.execute(UpdateProfileInput(text="Perfil v2"))
+    await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil v2"))
     await simulate_worker_indexed(profile_repository, created.profile_id)
 
-    await use_case.execute(UpdateProfileInput(text="Perfil v3"))
+    await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil v3"))
     await simulate_worker_indexed(profile_repository, created.profile_id)
 
     assert profile_repository.count() == 1
     assert len(event_publisher.profile_updated_events) == 3
 
-    profile = await profile_repository.find_current()
+    profile = await profile_repository.find_current(user_id)
     assert profile.current_text == "Perfil v3"
     assert profile.status       == ProfileStatus.INDEXED
 
@@ -210,17 +213,18 @@ async def test_worker_error_allows_resubmit(
     Nota: ERROR → QUEUED é uma transição válida no domínio.
     O use case deve detectar o estado ERROR e tratar como nova criação.
     """
-    created = await use_case.execute(UpdateProfileInput(text="Perfil v1"))
+    user_id = UserId.new()
+    created = await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil v1"))
     await simulate_worker_error(profile_repository, created.profile_id)
 
-    profile = await profile_repository.find_current()
+    profile = await profile_repository.find_current(user_id)
     assert profile.status == ProfileStatus.ERROR
 
     # Re-submissão após erro
-    resubmitted = await use_case.execute(UpdateProfileInput(text="Perfil corrigido"))
+    resubmitted = await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(), text="Perfil corrigido"))
     assert resubmitted.status == ProfileStatus.QUEUED.value
 
-    profile = await profile_repository.find_current()
+    profile = await profile_repository.find_current(user_id)
     assert profile.current_text == "Perfil corrigido"
 
 
@@ -234,11 +238,11 @@ async def test_worker_error_publishes_new_event_on_resubmit(
     Re-submissão após erro deve publicar novo ProfileUpdated.
     O worker precisa do evento para tentar a indexação novamente.
     """
-    created = await use_case.execute(UpdateProfileInput(text="Perfil v1"))
+    user_id = UserId.new()
+    created = await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil v1"))
     await simulate_worker_error(profile_repository, created.profile_id)
     event_publisher.clear()
-
-    await use_case.execute(UpdateProfileInput(text="Perfil corrigido"))
+    await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil corrigido"))
 
     assert len(event_publisher.profile_updated_events) == 1
     assert event_publisher.profile_updated_events[0].profile_text == "Perfil corrigido"
@@ -253,13 +257,14 @@ async def test_worker_error_then_success_flow(
     Fluxo completo com falha e recuperação:
     submit → erro → re-submit → indexação bem-sucedida.
     """
-    created = await use_case.execute(UpdateProfileInput(text="Perfil v1"))
+    user_id = UserId.new()
+    created = await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(),text="Perfil v1"))
     await simulate_worker_error(profile_repository, created.profile_id)
 
-    resubmitted = await use_case.execute(UpdateProfileInput(text="Perfil corrigido"))
+    resubmitted = await use_case.execute(UpdateProfileInput(user_id=user_id.__str__(), text="Perfil corrigido"))
     await simulate_worker_indexed(profile_repository, resubmitted.profile_id)
 
-    profile = await profile_repository.find_current()
+    profile = await profile_repository.find_current(user_id)
     assert profile.status       == ProfileStatus.INDEXED
     assert profile.current_text == "Perfil corrigido"
     assert profile.error_reason is None

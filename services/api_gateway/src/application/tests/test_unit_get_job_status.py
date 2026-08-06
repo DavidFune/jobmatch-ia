@@ -9,14 +9,12 @@ Cenários cobertos:
 
 from __future__ import annotations
 
-import uuid
-
 import pytest
 
 from src.application.create_job import CreateJobInput, CreateJobUseCase
 from src.application.get_job_status import GetJobStatusUseCase
 from src.application.delete_job import JobNotFoundError
-from src.domain.job import JobStatus
+from src.domain.job import JobStatus, JobId, UserId
 from src._common.domain.ports.in_memory_job_repository import InMemoryJobRepository
 from src._common.domain.ports.in_memory_event_publisher import InMemoryEventPublisher
 
@@ -56,11 +54,12 @@ async def test_get_job_status_returns_queued_after_creation(
     get_status_use_case: GetJobStatusUseCase,
 ) -> None:
     """Job recém-criada deve ter status queued."""
+    user_id = UserId.new()
     created = await create_use_case.execute(
-        CreateJobInput(company="Acme", title="Dev", original_text="...")
+        CreateJobInput(user_id=user_id.__str__(), company="Acme", title="Dev", original_text="...")
     )
 
-    output = await get_status_use_case.execute(created.job_id)
+    output = await get_status_use_case.execute(user_id, created.job_id)
 
     assert output.job_id      == created.job_id
     assert output.status      == JobStatus.QUEUED.value
@@ -74,19 +73,20 @@ async def test_get_job_status_reflects_domain_state_change(
     job_repository: InMemoryJobRepository,
 ) -> None:
     """Status deve refletir mudanças de estado feitas no domínio."""
+    user_id = UserId.new()
     created = await create_use_case.execute(
-        CreateJobInput(company="Acme", title="Dev", original_text="...")
+        CreateJobInput(user_id=user_id.__str__(), company="Acme", title="Dev", original_text="...")
     )
 
     # Simula o worker atualizando o status
     job = await job_repository.find_by_id(
-        __import__("src.domain.job", fromlist=["JobId"]).JobId.from_string(created.job_id)
+        user_id, __import__("src.domain.job", fromlist=["JobId"]).JobId.from_string(created.job_id)
     )
     
     job.mark_as_indexed()
     await job_repository.save(job)
 
-    output = await get_status_use_case.execute(created.job_id)
+    output = await get_status_use_case.execute(user_id, created.job_id)
 
     assert output.status == JobStatus.INDEXED.value
 
@@ -98,18 +98,17 @@ async def test_get_job_status_returns_error_reason(
     job_repository: InMemoryJobRepository,
 ) -> None:
     """error_reason deve ser retornado quando status é ERROR."""
-    from src.domain.job import JobId
-
+    user_id = UserId.new()
     created = await create_use_case.execute(
-        CreateJobInput(company="Acme", title="Dev", original_text="...")
+        CreateJobInput(user_id=user_id.__str__(), company="Acme", title="Dev", original_text="...")
     )
 
-    job = await job_repository.find_by_id(JobId.from_string(created.job_id))
+    job = await job_repository.find_by_id(user_id, created.job_id)
     
     job.mark_as_error("Falha ao gerar embeddings")
     await job_repository.save(job)
 
-    output = await get_status_use_case.execute(created.job_id)
+    output = await get_status_use_case.execute(user_id, created.job_id)
 
     assert output.status       == JobStatus.ERROR.value
     assert output.error_reason == "Falha ao gerar embeddings"
@@ -120,5 +119,7 @@ async def test_get_job_status_raises_when_not_found(
     get_status_use_case: GetJobStatusUseCase,
 ) -> None:
     """Job inexistente deve lançar JobNotFoundError."""
+    job_id = JobId.new()
+    user_id = UserId.new()
     with pytest.raises(JobNotFoundError):
-        await get_status_use_case.execute(str(uuid.uuid4()))
+        await get_status_use_case.execute(user_id, job_id)

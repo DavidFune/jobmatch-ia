@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.domain.ports.profile_repository import ProfileRepository
+from src.domain.ports.profile_repository import ProfileRepository, UserId
 
 
 # ── Exceções de Application ───────────────────────────────────────────────────
@@ -50,14 +50,15 @@ class GetProfileUseCase:
     def __init__(self, profile_repository: ProfileRepository) -> None:
         self._profile_repository = profile_repository
 
-    async def execute(self) -> GetProfileOutput:
+    async def execute(self, user_id: str) -> GetProfileOutput:
         """
         Retorna o estado atual do Profile.
 
         Lança ProfileNotFoundError se nenhum perfil foi cadastrado —
         mapeado para HTTP 404 pelo FastAPI router.
         """
-        profile = await self._profile_repository.find_current()
+        user_id = UserId.from_string(user_id)
+        profile = await self._profile_repository.find_current(user_id)
 
         if profile is None:
             raise ProfileNotFoundError(

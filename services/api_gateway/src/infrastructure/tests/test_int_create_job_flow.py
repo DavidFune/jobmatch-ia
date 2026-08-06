@@ -19,7 +19,7 @@ import pytest_asyncio
 from src.application.create_job import CreateJobInput, CreateJobUseCase
 from src.application.delete_job import DeleteJobInput, DeleteJobUseCase, JobNotFoundError
 from src.application.get_job_status import GetJobStatusUseCase
-from src.domain.job import JobId, JobStatus
+from src.domain.job import JobId, JobStatus, UserId
 from src.infrastructure.repositories.sqs.sqs_event_publisher import SQSEventPublisher
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_job_repository import SQLAlchemyJobRepository
 from src.infrastructure.tests.conftest import receive_messages, TEST_SQS_ENDPOINT,TEST_QUEUE_JOBS, TEST_QUEUE_PROFILE
@@ -69,7 +69,9 @@ async def test_create_job_persists_in_database(
     Após CreateJobUseCase.execute(), a Job deve existir no PostgreSQL real
     com os dados corretos e status queued.
     """
+    user_id = UserId.new()
     output = await create_use_case.execute(CreateJobInput(
+        user_id=user_id.__str__(),
         company="Anthropic",
         title="Senior Backend Engineer",
         original_text="We are looking for a senior backend engineer...",
@@ -80,6 +82,7 @@ async def test_create_job_persists_in_database(
 
     assert job is not None
     assert str(job.id)     == output.job_id
+    assert job.user_id.__eq__(user_id)
     assert job.company     == "Anthropic"
     assert job.title       == "Senior Backend Engineer"
     assert job.status      == JobStatus.QUEUED
@@ -97,7 +100,9 @@ async def test_create_job_publishes_to_sqs(
     Após CreateJobUseCase.execute(), deve existir uma mensagem JobCreated
     na fila queue-jobs-test com o payload correto.
     """
+    user_id = UserId.new()
     output = await create_use_case.execute(CreateJobInput(
+        user_id=user_id.__str__(),
         company="Anthropic",
         title="Senior Backend Engineer",
         original_text="We are looking for a senior backend engineer...",
@@ -109,7 +114,7 @@ async def test_create_job_publishes_to_sqs(
     assert len(messages) == 1
     event = messages[0]
 
-    assert event["type"]             == "JobCreated"
+    assert event["type"]                     == "JobCreated"
     assert event["payload"]["job_id"]        == output.job_id
     assert event["payload"]["company"]       == "Anthropic"
     assert event["payload"]["title"]         == "Senior Backend Engineer"
@@ -129,14 +134,16 @@ async def test_create_job_banco_e_fila_consistentes(
     O job_id no banco deve ser o mesmo que está no evento da fila.
     Garante que a ordem persistir → publicar foi respeitada.
     """
+    user_id = UserId.new()
     output = await create_use_case.execute(CreateJobInput(
+        user_id=user_id.__str__(),
         company="OpenAI",
         title="ML Engineer",
         original_text="Join our ML team...",
     ))
 
     # Verifica banco
-    job = await job_repository.find_by_id(JobId.from_string(output.job_id))
+    job = await job_repository.find_by_user_id(user_id)
     assert job is not None
 
     # Verifica fila
@@ -144,7 +151,7 @@ async def test_create_job_banco_e_fila_consistentes(
     assert len(messages) == 1
 
     # job_id deve ser o mesmo nos dois lugares
-    assert messages[0]["payload"]["job_id"] == str(job.id)
+    assert messages[0]["payload"]["job_id"] == str(job[0].id)
 
 
 # ── Fluxo: múltiplas Jobs ─────────────────────────────────────────────────────
@@ -161,19 +168,22 @@ async def test_create_multiple_jobs_generates_independent_events(
     Duas Jobs criadas devem gerar dois registros no banco
     e dois eventos independentes na fila.
     """
+    user_id = UserId.new()
     output_1 = await create_use_case.execute(CreateJobInput(
+        user_id=user_id.__str__(),
         company="Anthropic",
         title="Backend Engineer",
         original_text="Job 1 description...",
     ))
     output_2 = await create_use_case.execute(CreateJobInput(
+        user_id=user_id.__str__(),
         company="OpenAI",
         title="Frontend Engineer",
         original_text="Job 2 description...",
     ))
 
     # Dois registros no banco
-    jobs = await job_repository.find_all()
+    jobs = await job_repository.find_by_user_id(user_id)
     assert len(jobs) == 2
 
     # Dois eventos na fila
@@ -202,15 +212,17 @@ async def test_worker_status_update_reflected_in_get_status(
     Este teste simula o que o worker-jobs faria ao consumir
     o evento JobCreated da fila — sem precisar do worker real rodando.
     """
+    user_id = UserId.new()
     # Usuário cria a Job
     output = await create_use_case.execute(CreateJobInput(
+        user_id=user_id.__str__(),
         company="Anthropic",
         title="Backend Engineer",
         original_text="Job description...",
     ))
 
     # Verifica status inicial
-    status_output = await get_status_use_case.execute(output.job_id)
+    status_output = await get_status_use_case.execute(user_id, output.job_id)
     assert status_output.status == JobStatus.QUEUED.value
 
     # Simula worker concluindo a indexação
@@ -233,7 +245,9 @@ async def test_worker_error_reflected_in_get_status(
     Simula o worker falhando após esgotar retries.
     O status ERROR e o error_reason devem ser refletidos no banco.
     """
+    user_id = UserId.new()
     output = await create_use_case.execute(CreateJobInput(
+        user_id=user_id.__str__(),
         company="Anthropic",
         title="Backend Engineer",
         original_text="Job description...",
@@ -261,13 +275,15 @@ async def test_delete_job_removes_from_database(
     """
     Após DeleteJobUseCase.execute(), a Job não deve mais existir no banco.
     """
+    user_id = UserId.new()
     created = await create_use_case.execute(CreateJobInput(
+        user_id=user_id.__str__(),
         company="Anthropic",
         title="Backend Engineer",
         original_text="Job description...",
     ))
 
-    await delete_use_case.execute(DeleteJobInput(job_id=created.job_id))
+    await delete_use_case.execute(DeleteJobInput(user_id=user_id.__str__(),job_id=created.job_id))
 
     job = await job_repository.find_by_id(JobId.from_string(created.job_id))
     assert job is None
@@ -285,7 +301,9 @@ async def test_delete_job_publishes_job_deleted_event(
     Após DeleteJobUseCase.execute(), deve existir um evento JobDeleted
     na fila com o job_id correto.
     """
+    user_id = UserId.new()
     created = await create_use_case.execute(CreateJobInput(
+        user_id=user_id.__str__(),
         company="Anthropic",
         title="Backend Engineer",
         original_text="Job description...",
@@ -294,7 +312,7 @@ async def test_delete_job_publishes_job_deleted_event(
     # Purga o JobCreated antes de deletar
     sqs_client.purge_queue(QueueUrl=queue_urls["jobs"])
 
-    await delete_use_case.execute(DeleteJobInput(job_id=created.job_id))
+    await delete_use_case.execute(DeleteJobInput(user_id=user_id.__str__(), job_id=created.job_id))
 
     messages = receive_messages(sqs_client, queue_urls["jobs"])
     assert len(messages) == 1
@@ -313,11 +331,15 @@ async def test_delete_nonexistent_job_raises_error(
     Tentar deletar uma Job inexistente deve lançar JobNotFoundError
     e não publicar nenhum evento na fila.
     """
-    import uuid
+    user_id = UserId.new()
+    job_id = JobId.new()
 
     with pytest.raises(JobNotFoundError):
         await delete_use_case.execute(
-            DeleteJobInput(job_id=str(uuid.uuid4()))
+            DeleteJobInput(
+                user_id=user_id.__str__(),
+                job_id=job_id.__str__()
+            )
         )
 
     messages = receive_messages(sqs_client, queue_urls["jobs"])
@@ -338,8 +360,10 @@ async def test_full_job_lifecycle(
     Ciclo de vida completo de uma Job:
     criar → worker indexa → deletar → verificar ausência no banco
     """
+    user_id = UserId.new()
     # 1. Cria
     created = await create_use_case.execute(CreateJobInput(
+        user_id=user_id.__str__(),
         company="Anthropic",
         title="Backend Engineer",
         original_text="Full lifecycle job...",
@@ -351,15 +375,15 @@ async def test_full_job_lifecycle(
     job.mark_as_indexed()
     await job_repository.save(job)
 
-    status = await get_status_use_case.execute(created.job_id)
+    status = await get_status_use_case.execute(user_id, created.job_id)
     assert status.status == JobStatus.INDEXED.value
 
     # 3. Deleta
     sqs_client.purge_queue(QueueUrl=queue_urls["jobs"])
-    await delete_use_case.execute(DeleteJobInput(job_id=created.job_id))
+    await delete_use_case.execute(DeleteJobInput(user_id=user_id.__str__(), job_id=created.job_id))
 
     # 4. Verifica ausência no banco
-    job = await job_repository.find_by_id(JobId.from_string(created.job_id))
+    job = await job_repository.find_by_user_id(user_id)
     assert job is None
 
     # 5. Verifica evento de deleção na fila

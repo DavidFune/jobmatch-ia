@@ -28,6 +28,7 @@ from src.api.schemas import (
     UpdateProfileResponse,
     AppendProfileResponse,
 )
+from src.api.auth_middleware import CurrentUser, get_current_user
 from src.application.delete_profile import DeleteProfileUseCase
 from src.application.get_profile import GetProfileUseCase
 from src.application.update_profile import UpdateProfileInput, UpdateProfileUseCase
@@ -65,6 +66,7 @@ def get_event_publisher():
 )
 async def update_profile(
     body: UpdateProfileRequest,
+    current_user: CurrentUser=Depends(get_current_user),
     repository=Depends(get_profile_repository),
     publisher=Depends(get_event_publisher),
 ) -> UpdateProfileResponse:
@@ -76,7 +78,7 @@ async def update_profile(
     """
     use_case = UpdateProfileUseCase(repository, publisher)
         
-    output   = await use_case.execute(UpdateProfileInput(text=body.text))
+    output   = await use_case.execute(UpdateProfileInput(user_id= current_user.user_id, text=body.text))
     return UpdateProfileResponse(
         profile_id=output.profile_id,
         status=output.status,
@@ -91,6 +93,7 @@ async def update_profile(
 )
 async def append_profile(
     body:       AppendProfileRequest,
+    current_user: CurrentUser=Depends(get_current_user),
     repository: SQLAlchemyProfileRepository = Depends(get_profile_repository),
     publisher:  SQSEventPublisher           = Depends(get_event_publisher),
 ) -> AppendProfileResponse:
@@ -102,7 +105,7 @@ async def append_profile(
     """
     use_case = AppendProfileUseCase(repository, publisher)
     
-    output   = await use_case.execute(AppendProfileInput(text=body.text))
+    output   = await use_case.execute(AppendProfileInput(user_id= current_user.user_id, text=body.text))
     return AppendProfileResponse(
         profile_id=output.profile_id,
         status=output.status,
@@ -116,6 +119,7 @@ async def append_profile(
     responses={404: {"description": "Nenhum perfil cadastrado"}},
 )
 async def get_profile(
+    current_user: CurrentUser=Depends(get_current_user),
     repository=Depends(get_profile_repository),
 ) -> GetProfileResponse:
     """
@@ -123,7 +127,7 @@ async def get_profile(
     Usado pelo Gradio para exibir status de indexação e total de chunks.
     """
     use_case = GetProfileUseCase(repository)
-    output   = await use_case.execute()
+    output   = await use_case.execute(current_user.user_id)
     return GetProfileResponse(
         profile_id=output.profile_id,
         status=output.status,
@@ -139,6 +143,7 @@ async def get_profile(
     responses={404: {"description": "Nenhum perfil cadastrado"}},
 )
 async def delete_profile(
+    current_user: CurrentUser=Depends(get_current_user),
     repository=Depends(get_profile_repository),
     publisher=Depends(get_event_publisher),
 ) -> DeleteProfileResponse:
@@ -147,7 +152,7 @@ async def delete_profile(
     Chunks no PGVector são limpos pelo worker-perfil na próxima submissão.
     """
     use_case = DeleteProfileUseCase(repository, publisher)
-    output   = await use_case.execute()
+    output   = await use_case.execute(current_user.user_id)
     return DeleteProfileResponse(
         profile_id=output.profile_id,
         deleted=output.deleted,

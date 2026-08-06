@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from src.domain.profile import Profile, ProfileError
+from src.domain.profile import Profile, ProfileError, UserId
 from src.domain.events import ProfileUpdated
 from src.domain.ports.profile_repository import ProfileRepository
 from src.domain.ports.event_publisher import EventPublisher
@@ -33,6 +33,7 @@ class AppendProfileInput:
     DTO de entrada.
     text: conteúdo novo a ser adicionado ao perfil existente.
     """
+    user_id: str
     text: str
 
 
@@ -66,12 +67,13 @@ class AppendProfileUseCase:
             4. Persiste
             5. Publica evento para worker_profile reindexar
         """
+        user_id = UserId.from_string(input_data.user_id)
         if not input_data.text or not input_data.text.strip():
             raise ProfileError(
                 "O texto a ser adicionado não pode ser vazio."
             )
 
-        existing = await self._profile_repository.find_current()
+        existing = await self._profile_repository.find_current(user_id)
 
         if existing is None:
             # Não existe perfil — cria novo

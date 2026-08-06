@@ -1,6 +1,4 @@
 """
-services/api-gateway/src/domain/ports/profile_repository.py
-
 Porta de saída (driven port) — abstração de persistência para o aggregate Profile.
 
 Decisão de domínio:
@@ -14,7 +12,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from src.domain.profile import Profile, ProfileId
+from src.domain.profile import Profile, ProfileId, UserId
 
 
 class ProfileRepository(ABC):
@@ -42,7 +40,7 @@ class ProfileRepository(ABC):
         ...
 
     @abstractmethod
-    async def find_current(self) -> Profile | None:
+    async def find_current(self, user_id: UserId) -> Profile | None:
         """
         Retorna o Profile ativo do sistema.
 
@@ -64,9 +62,17 @@ class ProfileRepository(ABC):
         Retorna None se não encontrado.
         """
         ...
-
     @abstractmethod
-    async def delete(self, profile_id: ProfileId) -> None:
+    async def find_by_user_id(self, profile_id: ProfileId) -> Profile | None:
+        """
+        Busca um Profile pelo user_id, usuário dono do perfil.
+
+        Preparado para evolução multi-usuário.
+        Retorna None se não encontrado.
+        """
+        ...
+    @abstractmethod
+    async def delete(self, user_id: UserId, profile_id: ProfileId) -> None:
         """
         Remove um Profile pelo seu identificador.
 
@@ -76,7 +82,7 @@ class ProfileRepository(ABC):
         ...
 
     @abstractmethod
-    async def exists(self) -> bool:
+    async def exists(self, user_id: UserId) -> bool:
         """
         Verifica se existe algum Profile cadastrado no sistema.
 

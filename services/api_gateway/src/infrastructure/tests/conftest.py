@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 from sqlalchemy import text
 
+from src.domain.user import UserId
 from src.domain.job import JobId
 from src.domain.profile import ProfileId
 from src._common.domain.value_objects import UUID
@@ -146,23 +147,32 @@ def receive_messages(sqs_client, queue_url: str, max_messages: int = 1) -> list[
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-async def insert_job(db_session, job_id: JobId) -> None:
+async def insert_user(db_session, user_id: UserId, job_id: JobId) -> None:
     """Insere Job mínima no banco para os testes."""
     await db_session.execute(text("""
-        INSERT INTO jobs (id, company, title, original_text, status, created_at, updated_at)
-        VALUES (:id, 'Empresa Teste', 'Cargo Teste', 'Texto da vaga', 'queued', NOW(), NOW())
+        INSERT INTO users (id, email, email_verified, password_hash, profile_id, session_id, created_at, updated_at)
+        VALUES (:id, ':email', ':email_verified', ':password_hash', ':profile_id', ':session_id', NOW(), NOW())
         ON CONFLICT (id) DO NOTHING
     """), {"id": job_id.__str__()})
     await db_session.commit()
 
+async def insert_job(db_session, user_id: UserId, job_id: JobId) -> None:
+    """Insere Job mínima no banco para os testes."""
+    await db_session.execute(text("""
+        INSERT INTO jobs (id, company, title, original_text, status, created_at, updated_at)
+        VALUES (:id, :user_id, 'Empresa Teste', 'Cargo Teste', 'Texto da vaga', 'queued', NOW(), NOW())
+        ON CONFLICT (id) DO NOTHING
+    """), {"id": job_id.__str__(), "user_id": user_id.__str__()})
+    await db_session.commit()
 
-async def insert_profile(db_session, profile_id: ProfileId) -> None:
+
+async def insert_profile(db_session, user_id: UserId, profile_id: ProfileId) -> None:
     """Insere Profile mínimo no banco para os testes."""
     await db_session.execute(text("""
         INSERT INTO profiles (id, current_text, status, created_at, updated_at)
-        VALUES (:id, 'Texto do perfil', 'queued', NOW(), NOW())
+        VALUES (:id, :user_id, 'Texto do perfil', 'queued', NOW(), NOW())
         ON CONFLICT (id) DO NOTHING
-    """), {"id": profile_id.__str__()})
+    """), {"id": profile_id.__str__(), "user_id": user_id.__str__()})
     await db_session.commit()
 
 

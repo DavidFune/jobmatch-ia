@@ -41,10 +41,10 @@ class UpdateProfileUseCase:
         - Não existe ou ERROR → Profile.create() → status: QUEUE
         - QUEUE, INDEXED → Profile.update() → status: QUEUE
         """
-        existing = await self._profile_repository.find_current()
- 
-        is_new  = existing is None or existing.status == ProfileStatus.ERROR
-        profile = self._resolve_profile(existing, input_data.text, is_new)
+        existing = await self._profile_repository.find_current(input_data.user_id)
+        is_new  = existing is None
+
+        profile = self._resolve_profile(existing, input_data)
  
         # Persiste antes de publicar — estado consistente no banco primeiro
         await self._profile_repository.save(profile)
@@ -66,8 +66,7 @@ class UpdateProfileUseCase:
     @staticmethod
     def _resolve_profile(
         existing: Profile | None,
-        text: str,
-        is_new: bool,
+        input_data: UpdateProfileInput,
     ) -> Profile:
         """
         Retorna o Profile correto para persistência.
@@ -75,8 +74,8 @@ class UpdateProfileUseCase:
         Separado em método estático para facilitar leitura do execute()
         e tornar a lógica de decisão testável de forma isolada se necessário.
         """
-        if is_new:
-            return Profile.create(text=text)
+        if existing is None:
+            return Profile.create(user_id=input_data.user_id, text=input_data.text)
  
-        existing.update(new_text=text)
+        existing.update(new_text=input_data.text)
         return existing

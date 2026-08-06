@@ -12,7 +12,7 @@ from __future__ import annotations
 import pytest
 
 from src.application.create_job import CreateJobInput, CreateJobUseCase
-from src.domain.job import JobError, JobStatus
+from src.domain.job import JobError, JobStatus, UserId
 from src._common.domain.ports.in_memory_job_repository import InMemoryJobRepository
 from src._common.domain.ports.in_memory_event_publisher import InMemoryEventPublisher
 
@@ -43,13 +43,14 @@ def use_case(
 def valid_input(**overrides) -> CreateJobInput:
     """Retorna um input válido com possibilidade de sobrescrever campos."""
     data = {
+        "user_id": UserId.new().__str__(),
         "company":"Anthropic",
         "title":         "Senior Backend Engineer",
         "original_text": "We are looking for a senior backend engineer...",
     }
     data.update(overrides)
-    print(data["company"])
     return CreateJobInput(
+        user_id=data["user_id"],
         company=data["company"],
         title=data["title"],
         original_text=data["original_text"]

@@ -10,7 +10,7 @@ Não usa banco, não usa SQLAlchemy, não precisa de infraestrutura rodando.
 
 from __future__ import annotations
 
-from src.domain.job import Job, JobId, JobStatus
+from src.domain.job import Job, JobId, JobStatus, UserId
 from src.domain.ports.job_repository import JobRepository
 
 
@@ -27,23 +27,40 @@ class InMemoryJobRepository(JobRepository):
     async def save(self, job: Job) -> None:
         self._store[str(job.id)] = job
 
-    async def find_by_id(self, job_id: JobId) -> Job | None:
+    async def find_by_id(self, user_id: UserId, job_id: JobId) -> Job | None:
         return self._store.get(str(job_id))
 
+    async def find_by_user_id(
+        self,
+        user_id:       UserId,
+        status_filter: JobStatus | None = None,
+    ) -> list[Job]:
+        jobs = [
+            job for job in self._store.values()
+            if job.user_id.__eq__(user_id)
+            and (status_filter is None or job.status == status_filter)
+        ]
+        return jobs
+    
     async def find_all(self) -> list[Job]:
         return list(self._store.values())
 
-    async def find_indexed(self) -> list[Job]:
+    async def find_indexed(self, user_id: UserId) -> list[Job]:
         return [
             job for job in self._store.values()
-            if job.status == JobStatus.INDEXED
+            if job.status == JobStatus.INDEXED and job.user_id.__eq__(user_id)
         ]
 
-    async def delete(self, job_id: JobId) -> None:
-        self._store.pop(str(job_id), None)
+    async def delete(self, user_id: UserId, job_id: JobId) -> None:
+        job = self._store.get(job_id.__str__(), None)
+        if job and job.user_id.__eq__(user_id):
+            self._store.pop(str(job_id), None)
 
-    async def exists(self, job_id: JobId) -> bool:
-        return str(job_id) in self._store
+    async def exists(self, user_id: UserId, job_id: JobId) -> bool:
+        job = self._store.get(job_id.__str__(), None)
+        if job and job.user_id.__eq__(user_id):
+            return True
+        return False
 
     # ---- Helpers de teste ------------------------------------------------
 

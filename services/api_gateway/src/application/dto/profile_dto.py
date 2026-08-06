@@ -6,6 +6,7 @@ class UpdateProfileInput:
     DTO de entrada.
     text é o conteúdo profissional completo — sempre substituição integral.
     """
+    user_id: str
     text: str
 
 

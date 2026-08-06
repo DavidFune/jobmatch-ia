@@ -11,7 +11,7 @@ Este use case é de leitura pura — não modifica estado, não publica eventos.
 
 from __future__ import annotations
 from src.application.dto.get_status_dto import GetJobStatusOutput
-from src.domain.job import JobId
+from src.domain.job import JobId, UserId
 from src.domain.ports.job_repository import JobRepository
 from src.application.delete_job import JobNotFoundError
 
@@ -28,11 +28,10 @@ class GetJobStatusUseCase:
         Lança JobNotFoundError se o job_id não existir —
         mapeado para HTTP 404 pelo FastAPI router.
         """
-        job_id = JobId.from_string(job_id_raw)
-        job    = await self._job_repository.find_by_id(user_id, job_id)
+        job = await self._job_repository.find_by_id(user_id, job_id)
 
         if job is None:
-            raise JobNotFoundError(f"Job não encontrada: '{job_id_raw}'")
+            raise JobNotFoundError(f"Job não encontrada: '{job_id.__str__()}'")
 
         return GetJobStatusOutput(
             job_id=str(job.id),

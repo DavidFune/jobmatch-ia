@@ -53,7 +53,7 @@ class JobRepository(ABC):
 
     @abstractmethod
     async def find_by_user_id(
-        user_id: UserId, status_filter: JobStatus
+        self, user_id: UserId, status_filter: JobStatus
     ) -> list[Job]:
         """
         Retorna todas as Jobs cadastradas por usuário, com filtro de status.

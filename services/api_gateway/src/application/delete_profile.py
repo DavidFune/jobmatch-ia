@@ -11,7 +11,7 @@ import logging
 from dataclasses import dataclass
 
 from src.domain.events import ProfileDeleted
-from src.domain.ports.profile_repository import ProfileRepository
+from src.domain.ports.profile_repository import ProfileRepository, UserId
 from src.domain.ports.event_publisher import EventPublisher
 from src.application.get_profile import ProfileNotFoundError
 
@@ -34,7 +34,7 @@ class DeleteProfileUseCase:
         self._profile_repository = profile_repository
         self._event_publisher    = event_publisher
 
-    async def execute(self) -> DeleteProfileOutput:
+    async def execute(self, user_id: str) -> DeleteProfileOutput:
         """
         Remove o Profile e publica ProfileDeleted para limpeza do PGVector.
 
@@ -44,7 +44,8 @@ class DeleteProfileUseCase:
             3. Deleta do banco
             4. Publica ProfileDeleted → worker_profile remove chunks do PGVector
         """
-        profile = await self._profile_repository.find_current()
+        user_id = UserId.from_string(user_id)
+        profile = await self._profile_repository.find_current(user_id)
 
         if profile is None:
             raise ProfileNotFoundError("Nenhum perfil cadastrado para remover.")
