@@ -1,5 +1,5 @@
 """
-ORM Models do agent_service — tabela analyses.
+ORM Models do agent_service — tabelas analyses e chat_sessions.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ class AnalysisModel(Base):
     """
     ORM model da tabela analyses.
 
-    job_id não tem FK CASCADE — Analysis tem ciclo de vida independente.
+    job_id e profile_id sem FK CASCADE — Analysis tem ciclo de vida independente.
     gaps e details armazenados como JSONB para flexibilidade.
     """
     __tablename__ = "analyses"
@@ -35,26 +35,26 @@ class AnalysisModel(Base):
 class ChatSessionModel(Base):
     """
     ORM model da tabela chat_sessions.
- 
+
     Persiste o AgentState entre mensagens do usuário.
- 
+
+    profile_id é a chave da sessão (UNIQUE) — uma sessão por usuário.
+    Sessão identificada pelo profile_id extraído do JWT via user_id.
+
     Campos:
-        session_id:    identificador único da sessão — gerado pelo Gradio
-        profile_id:    UUID do perfil atual — None se não cadastrado
-        job_ids:       lista de UUIDs das vagas cadastradas nesta sessão (JSONB)
-        last_analysis: última análise realizada — permite follow-up (JSONB)
+        profile_id:    FK para profiles (UNIQUE) — chave da sessão
+        job_ids:       vagas cadastradas nesta sessão (JSONB)
+        last_analysis: última análise — permite follow-up (JSONB)
         messages:      histórico completo da conversa [{role, content}] (JSONB)
- 
-    Sem FK para profiles ou jobs:
-        - profile_id e job_ids são referências por valor
-        - Sessão sobrevive à deleção do perfil/vaga
-        - Histórico da conversa preservado para auditoria
+
+    Sem FK explícita para profiles — referência por valor.
+    Sessão sobrevive à deleção do perfil (histórico preservado para auditoria).
+    user_id não é persistido — vem do JWT a cada request.
     """
     __tablename__ = "chat_sessions"
- 
+
     id            = Column(UUID(as_uuid=True), primary_key=True)
-    session_id    = Column(String(255), unique=True, nullable=False, index=True)
-    profile_id    = Column(UUID(as_uuid=True), nullable=True)
+    profile_id    = Column(UUID(as_uuid=True), unique=True, nullable=False, index=True)
     job_ids       = Column(JSON, nullable=False, default=list)
     last_analysis = Column(JSON, nullable=True)
     messages      = Column(JSON, nullable=False, default=list)

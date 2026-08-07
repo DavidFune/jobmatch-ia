@@ -1,8 +1,12 @@
 """
 AgentState — estado da sessão do agente LangGraph.
 
-Persiste no PostgreSQL entre mensagens — o usuário pode continuar
-a conversa em qualquer momento sem perder o contexto.
+Persiste no PostgreSQL via chat_sessions.profile_id (UNIQUE).
+Restaurado automaticamente no login via JWT → user_id → profile_id.
+
+Campos transientes (intent, action_result, error):
+    Não são persistidos — são estado temporário do grafo por turno.
+    Sempre retornam None ao carregar do banco.
 """
 
 from __future__ import annotations
@@ -14,20 +18,20 @@ class AgentState(TypedDict):
     """
     Estado completo da sessão do agente LangGraph.
 
-    messages:      histórico da conversa [(role, content), ...]
-    session_id:    identificador único da sessão
-    profile_id:    UUID do perfil atual — None se não cadastrado
+    profile_id:    UUID do perfil — chave da sessão
+    user_id:       sub do JWT Keycloak — para chamadas ao api-gateway
     job_ids:       lista de UUIDs das vagas cadastradas nesta sessão
     last_analysis: última análise realizada — permite follow-up
-    intent:        intenção classificada pelo nó classify_intent
-    action_result: resultado da ação executada — passado ao format_response
-    error:         mensagem de erro se algum nó falhou
+    messages:      histórico da conversa [{role, content}]
+    intent:        intenção classificada — transiente, não persiste
+    action_result: resultado da ação executada — transiente, não persiste
+    error:         mensagem de erro — transiente, não persiste
     """
-    messages:       list[dict]
-    session_id:     str
-    profile_id:     str | None
-    job_ids:        list[str]
-    last_analysis:  dict | None
-    intent:         str | None
-    action_result:  dict | None
-    error:          str | None
+    profile_id:    str | None
+    user_id:       str | None
+    job_ids:       list[str]
+    last_analysis: dict | None
+    messages:      list[dict]
+    intent:        str | None
+    action_result: dict | None
+    error:         str | None

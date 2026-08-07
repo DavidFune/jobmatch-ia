@@ -1,6 +1,4 @@
 """
-tests/domain/test_analysis.py
-
 Testes unitários para Analysis, Gap, Recommendation e AnalysisId.
 
 Cenários cobertos:
