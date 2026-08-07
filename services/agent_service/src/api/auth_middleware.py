@@ -1,6 +1,4 @@
 """
-services/agent_service/src/api/auth_middleware.py
-
 Middleware de autenticação — valida JWT do Keycloak.
 
 Mesmo design do api-gateway:

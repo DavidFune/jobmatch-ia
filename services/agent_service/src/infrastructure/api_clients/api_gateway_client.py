@@ -1,14 +1,12 @@
 """
 API Client do api-gateway — funções para cada endpoint.
 
-Cada função:
-1. Recebe um DTO de input
-2. Chama o endpoint correto via httpx
-3. Retorna um DTO de output
-4. Lança exceção específica em caso de erro
+Cada função recebe `token` (JWT do AgentState) para autenticar
+as chamadas ao api-gateway. O token vem do AgentState.user_id
+que é o sub do Keycloak injetado a cada turno da conversa.
 
-Os nós do LangGraph chamam essas funções diretamente —
-sem conhecer detalhes de HTTP, headers ou encoding.
+Os nós do LangGraph chamam essas funções passando o token:
+    result = await create_profile(input_data, token=state["user_id"])
 """
 
 from __future__ import annotations
@@ -38,12 +36,12 @@ logger = logging.getLogger(__name__)
 
 # ── Profile ───────────────────────────────────────────────────────────────────
 
-async def create_profile(input_data: CreateProfileInput) -> CreateProfileOutput:
-    """
-    POST /profile — cria ou substitui o perfil profissional.
-    O texto é encodado em Base64 antes de enviar.
-    """
-    async with create_http_client() as client:
+async def create_profile(
+    input_data: CreateProfileInput,
+    token:      str,
+) -> CreateProfileOutput:
+    """POST /profile — cria ou substitui o perfil profissional."""
+    async with create_http_client(token) as client:
         logger.info("Chamando POST /profile")
         response = await client.post(
             "/profile",
@@ -59,12 +57,12 @@ async def create_profile(input_data: CreateProfileInput) -> CreateProfileOutput:
     )
 
 
-async def append_profile(input_data: AppendProfileInput) -> AppendProfileOutput:
-    """
-    POST /profile/append — adiciona conteúdo ao perfil existente.
-    O texto é encodado em Base64 antes de enviar.
-    """
-    async with create_http_client() as client:
+async def append_profile(
+    input_data: AppendProfileInput,
+    token:      str,
+) -> AppendProfileOutput:
+    """POST /profile/append — adiciona conteúdo ao perfil existente."""
+    async with create_http_client(token) as client:
         logger.info("Chamando POST /profile/append")
         response = await client.post(
             "/profile/append",
@@ -80,11 +78,9 @@ async def append_profile(input_data: AppendProfileInput) -> AppendProfileOutput:
     )
 
 
-async def get_profile() -> GetProfileOutput:
-    """
-    GET /profile — consulta o perfil atual.
-    """
-    async with create_http_client() as client:
+async def get_profile(token: str) -> GetProfileOutput:
+    """GET /profile — consulta o perfil atual."""
+    async with create_http_client(token) as client:
         logger.info("Chamando GET /profile")
         response = await client.get("/profile")
         raise_for_status(response)
@@ -98,11 +94,9 @@ async def get_profile() -> GetProfileOutput:
     )
 
 
-async def delete_profile() -> DeleteProfileOutput:
-    """
-    DELETE /profile — remove o perfil e dispara limpeza do PGVector.
-    """
-    async with create_http_client() as client:
+async def delete_profile(token: str) -> DeleteProfileOutput:
+    """DELETE /profile — remove o perfil e dispara limpeza do PGVector."""
+    async with create_http_client(token) as client:
         logger.info("Chamando DELETE /profile")
         response = await client.delete("/profile")
         raise_for_status(response)
@@ -116,12 +110,12 @@ async def delete_profile() -> DeleteProfileOutput:
 
 # ── Jobs ──────────────────────────────────────────────────────────────────────
 
-async def create_job(input_data: CreateJobInput) -> CreateJobOutput:
-    """
-    POST /jobs — cadastra nova vaga para indexação.
-    O original_text é encodado em Base64 antes de enviar.
-    """
-    async with create_http_client() as client:
+async def create_job(
+    input_data: CreateJobInput,
+    token:      str,
+) -> CreateJobOutput:
+    """POST /jobs — cadastra nova vaga para indexação."""
+    async with create_http_client(token) as client:
         logger.info("Chamando POST /jobs | title=%s", input_data.title)
         response = await client.post(
             "/jobs",
@@ -140,11 +134,9 @@ async def create_job(input_data: CreateJobInput) -> CreateJobOutput:
     )
 
 
-async def get_job_status(job_id: str) -> GetJobStatusOutput:
-    """
-    GET /jobs/{job_id}/status — consulta status de indexação da vaga.
-    """
-    async with create_http_client() as client:
+async def get_job_status(job_id: str, token: str) -> GetJobStatusOutput:
+    """GET /jobs/{job_id}/status — consulta status de indexação da vaga."""
+    async with create_http_client(token) as client:
         logger.info("Chamando GET /jobs/%s/status", job_id)
         response = await client.get(f"/jobs/{job_id}/status")
         raise_for_status(response)
@@ -157,11 +149,9 @@ async def get_job_status(job_id: str) -> GetJobStatusOutput:
     )
 
 
-async def delete_job(job_id: str) -> DeleteJobOutput:
-    """
-    DELETE /jobs/{job_id} — remove a vaga.
-    """
-    async with create_http_client() as client:
+async def delete_job(job_id: str, token: str) -> DeleteJobOutput:
+    """DELETE /jobs/{job_id} — remove a vaga."""
+    async with create_http_client(token) as client:
         logger.info("Chamando DELETE /jobs/%s", job_id)
         response = await client.delete(f"/jobs/{job_id}")
         raise_for_status(response)
