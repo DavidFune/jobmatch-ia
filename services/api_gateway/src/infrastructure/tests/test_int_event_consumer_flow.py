@@ -22,9 +22,8 @@ from sqlalchemy import select
 from src.application.mark_job_indexed import MarkJobIndexedUseCase
 from src.application.mark_job_error import MarkJobErrorUseCase
 from src.application.mark_profile_indexed import MarkProfileIndexedUseCase
-from src._common.domain.value_objects import UUID
-from src.domain.job import JobStatus, JobId
-from src.domain.profile import ProfileStatus
+from src.domain.job import JobStatus, JobId, ProfileId
+from src.domain.profile import ProfileStatus, UserId
 from src.infrastructure.repositories.sqs.sqs_consumer import SQSConsumer
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_job_repository import SQLAlchemyJobRepository
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_profile_repository import SQLAlchemyProfileRepository
@@ -33,6 +32,8 @@ from src.infrastructure.repositories.sqlalchemy.sqlalchemy_profile_repository im
 from src.infrastructure.tests.conftest import (
     TEST_SQS_ENDPOINT,
     receive_messages,
+    make_user,
+    insert_user,
     insert_job,
     insert_profile,
     publish_job_indexed,
@@ -74,7 +75,12 @@ async def test_job_indexed_marks_job_as_indexed_in_database(
     o status da Job para INDEXED no banco.
     """
     job_id = JobId.new()
-    await insert_job(db_session, job_id)
+    user = make_user()
+    profile_id = ProfileId.new()
+
+    await insert_user(db_session, user)
+    await insert_profile(db_session, UserId.from_string(user.id), profile_id)
+    await insert_job(db_session, job_id, profile_id)
 
     publish_job_indexed(sqs_client, queue_urls["gateway"], job_id, total_chunks=12)
 
@@ -96,7 +102,12 @@ async def test_job_indexed_message_deleted_from_queue(
 ):
     """Mensagem JobIndexed deve ser deletada da fila após processamento."""
     job_id = JobId.new()
-    await insert_job(db_session, job_id)
+    user = make_user()
+    profile_id = ProfileId.new()
+
+    await insert_user(db_session, user)
+    await insert_profile(db_session, UserId.from_string(user.id), profile_id)
+    await insert_job(db_session, job_id, profile_id)
 
     publish_job_indexed(sqs_client, queue_urls["gateway"], job_id)
     await consumer.poll()
@@ -114,7 +125,8 @@ async def test_job_indexed_ignores_nonexistent_job(
     JobIndexed para Job inexistente não deve lançar exceção.
     Race condition esperada: Job deletada enquanto worker indexava.
     """
-    publish_job_indexed(sqs_client, queue_urls["gateway"], UUID.new())
+    job_id = JobId.new()
+    publish_job_indexed(sqs_client, queue_urls["gateway"], job_id)
 
     # Não deve lançar exceção
     await consumer.poll()
@@ -136,8 +148,13 @@ async def test_profile_indexed_marks_profile_as_indexed_in_database(
     Ao consumir ProfileIndexed, o api-gateway deve atualizar
     o status do Profile para INDEXED com total_chunks no banco.
     """
-    profile_id = UUID.new()
-    await insert_profile(db_session, profile_id)
+    job_id = JobId.new()
+    user = make_user()
+    profile_id = ProfileId.new()
+
+    await insert_user(db_session, user)
+    await insert_profile(db_session, UserId.from_string(user.id), profile_id)
+    await insert_job(db_session, job_id, profile_id)
 
     publish_profile_indexed(sqs_client, queue_urls["gateway"], profile_id, total_chunks=8)
 
@@ -159,8 +176,14 @@ async def test_profile_indexed_message_deleted_from_queue(
     consumer, db_session, sqs_client, queue_urls
 ):
     """Mensagem ProfileIndexed deve ser deletada da fila após processamento."""
-    profile_id = UUID.new()
-    await insert_profile(db_session, profile_id)
+
+    job_id = JobId.new()
+    user = make_user(email="usertestqueue@jobmatch.ia")
+    profile_id = ProfileId.new()
+
+    await insert_user(db_session, user)
+    await insert_profile(db_session, UserId.from_string(user.id), profile_id)
+    await insert_job(db_session, job_id, profile_id)
 
     publish_profile_indexed(sqs_client, queue_urls["gateway"], profile_id)
     await consumer.poll()
@@ -178,7 +201,9 @@ async def test_profile_indexed_ignores_nonexistent_profile(
     ProfileIndexed para Profile inexistente não deve lançar exceção.
     Race condition esperada: Profile deletado enquanto worker indexava.
     """
-    publish_profile_indexed(sqs_client, queue_urls["gateway"], UUID.new())
+    profile_id = ProfileId.new()
+
+    publish_profile_indexed(sqs_client, queue_urls["gateway"], profile_id)
 
     await consumer.poll()
 
@@ -196,10 +221,17 @@ async def test_consumer_processes_multiple_events_in_one_poll(
     """
     Um único poll deve processar múltiplos eventos de tipos diferentes.
     """
-    job_id_1 = UUID.new()
-    job_id_2 = UUID.new()
-    await insert_job(db_session, job_id_1)
-    await insert_job(db_session, job_id_2)
+
+    user = make_user(email="usertestpool@jobmatch.ia")
+    profile_id = ProfileId.new()
+
+    await insert_user(db_session, user)
+    await insert_profile(db_session, UserId.from_string(user.id), profile_id)
+
+    job_id_1 = JobId.new()
+    job_id_2 = JobId.new()
+    await insert_job(db_session, job_id_1, profile_id)
+    await insert_job(db_session, job_id_2, profile_id)
 
     publish_job_indexed(sqs_client, queue_urls["gateway"], job_id_1)
     publish_job_indexed(sqs_client, queue_urls["gateway"], job_id_2)

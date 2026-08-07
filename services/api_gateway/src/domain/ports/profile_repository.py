@@ -63,7 +63,7 @@ class ProfileRepository(ABC):
         """
         ...
     @abstractmethod
-    async def find_by_user_id(self, profile_id: ProfileId) -> Profile | None:
+    async def find_by_user_id(self, user_id: UserId, profile_id: ProfileId) -> Profile | None:
         """
         Busca um Profile pelo user_id, usuário dono do perfil.
 

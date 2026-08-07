@@ -23,7 +23,15 @@ from src.application.get_job_status import GetJobStatusUseCase
 from src.domain.job import JobId, JobStatus, ProfileId
 from src.infrastructure.repositories.sqs.sqs_event_publisher import SQSEventPublisher
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_job_repository import SQLAlchemyJobRepository
-from src.infrastructure.tests.conftest import receive_messages, insert_user, insert_profile, UserInput, TEST_SQS_ENDPOINT,TEST_QUEUE_JOBS, TEST_QUEUE_PROFILE
+from src.infrastructure.tests.conftest import (
+    receive_messages, 
+    insert_user, 
+    insert_profile, 
+    make_user, 
+    TEST_SQS_ENDPOINT,
+    TEST_QUEUE_JOBS, 
+    TEST_QUEUE_PROFILE
+)
 
 
 
@@ -56,14 +64,6 @@ async def delete_use_case(job_repository, event_publisher):
 @pytest_asyncio.fixture
 async def get_status_use_case(job_repository):
     return GetJobStatusUseCase(job_repository)
-
-def make_user() -> UserInput:
-    return UserInput(
-        id=UserId.new().__str__(),
-        email="usertest@jobmatch.ia",
-        email_verified= True,
-        password_hash="5c778ed66a79ba86ec18ebc4a19c5f8acebc56c2ddbad10bd81bbd044b34d0aa",
-    )
     
 # ── Fluxo: criação persiste no banco ─────────────────────────────────────────
 
@@ -92,7 +92,7 @@ async def test_create_job_persists_in_database(
     ))
 
     # Verifica diretamente no banco real
-    job = await job_repository.find_by_id(profile_id, JobId.from_string(output.job_id))
+    job = await job_repository.find_by_id(JobId.from_string(output.job_id))
 
     assert job is not None
     assert str(job.id)     == output.job_id
@@ -265,7 +265,7 @@ async def test_worker_status_update_reflected_in_get_status(
     assert status_output.status == JobStatus.QUEUED.value
 
     # Simula worker concluindo a indexação
-    job = await job_repository.find_by_id(profile_id, JobId.from_string(output.job_id))
+    job = await job_repository.find_by_id(JobId.from_string(output.job_id))
     job.mark_as_indexed()
     await job_repository.save(job)
 
@@ -299,7 +299,7 @@ async def test_worker_error_reflected_in_get_status(
     ))
 
     # Simula worker falhando
-    job = await job_repository.find_by_id(profile_id, JobId.from_string(output.job_id))
+    job = await job_repository.find_by_id(JobId.from_string(output.job_id))
     job.mark_as_error("Timeout ao conectar no Ollama")
     await job_repository.save(job)
 
@@ -336,7 +336,7 @@ async def test_delete_job_removes_from_database(
 
     await delete_use_case.execute(DeleteJobInput(profile_id=profile_id.__str__(),job_id=created.job_id))
 
-    job = await job_repository.find_by_id(profile_id, JobId.from_string(created.job_id))
+    job = await job_repository.find_by_id(JobId.from_string(created.job_id))
     assert job is None
 
 
@@ -439,7 +439,7 @@ async def test_full_job_lifecycle(
     assert created.status == JobStatus.QUEUED.value
 
     # 2. Simula worker indexando
-    job = await job_repository.find_by_id(profile_id, JobId.from_string(created.job_id))
+    job = await job_repository.find_by_id(JobId.from_string(created.job_id))
     job.mark_as_indexed()
     await job_repository.save(job)
 

@@ -42,7 +42,7 @@ class JobRepository(ABC):
         """
 
     @abstractmethod
-    async def find_by_id(self, profile_id: ProfileId, job_id: JobId) -> Job | None:
+    async def find_by_id(self, job_id: JobId) -> Job | None:
         """
         Busca uma Job pelo seu identificador.
 

@@ -89,13 +89,12 @@ class SQLAlchemyJobRepository(JobRepository):
         await self._session.merge(model)
         await self._session.commit()
 
-    async def find_by_id(self, profile_id: ProfileId, job_id: JobId) -> Job | None:
+    async def find_by_id(self, job_id: JobId) -> Job | None:
         """
         Busca uma Job pelo ID. Retorna None se não encontrada.
         """
         result = await self._session.execute(
             select(JobModel).where(
-                JobModel.profile_id == profile_id.__str__(),
                 JobModel.id == job_id.__str__()
             )
         )

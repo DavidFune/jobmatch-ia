@@ -80,7 +80,7 @@ async def test_get_job_status_reflects_domain_state_change(
 
     # Simula o worker atualizando o status
     job = await job_repository.find_by_id(
-        profile_id, __import__("src.domain.job", fromlist=["JobId"]).JobId.from_string(created.job_id)
+        __import__("src.domain.job", fromlist=["JobId"]).JobId.from_string(created.job_id)
     )
     
     job.mark_as_indexed()
@@ -103,7 +103,7 @@ async def test_get_job_status_returns_error_reason(
         CreateJobInput(profile_id=profile_id.__str__(), company="Acme", title="Dev", original_text="...")
     )
 
-    job = await job_repository.find_by_id(profile_id, created.job_id)
+    job = await job_repository.find_by_id(created.job_id)
     
     job.mark_as_error("Falha ao gerar embeddings")
     await job_repository.save(job)
