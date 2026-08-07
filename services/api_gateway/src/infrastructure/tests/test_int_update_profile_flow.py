@@ -22,7 +22,6 @@ from src.infrastructure.repositories.sqs.sqs_event_publisher import SQSEventPubl
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_profile_repository import SQLAlchemyProfileRepository
 from src.infrastructure.tests.conftest import (
     make_user,
-    insert_user,
     receive_messages, 
     TEST_SQS_ENDPOINT, 
     TEST_QUEUE_JOBS, 
@@ -92,7 +91,6 @@ async def test_create_profile_persists_in_database(
     """
     user = make_user()
     user_id = UserId.from_string(user.id)
-    await insert_user(db_session, user)
 
     output = await update_use_case.execute(
         UpdateProfileInput(user.id, text="Engenheiro Backend com 6 anos de experiência...")
@@ -121,7 +119,6 @@ async def test_create_profile_publishes_to_sqs(
     """
     user = make_user()
     user_id = UserId.from_string(user.id)
-    await insert_user(db_session, user)
 
     output = await update_use_case.execute(
         UpdateProfileInput(user.id, text="Engenheiro Backend com 6 anos de experiência...")
@@ -157,7 +154,6 @@ async def test_always_fresh_flow(
     """
     user = make_user()
     user_id = UserId.from_string(user.id)
-    await insert_user(db_session, user)
 
     # 1. Submissão inicial
     created = await update_use_case.execute(
@@ -215,7 +211,6 @@ async def test_resubmit_while_queue_publishes_new_event(
     """
     user = make_user()
     user_id = UserId.from_string(user.id)
-    await insert_user(db_session, user)
 
     await update_use_case.execute(UpdateProfileInput(user.id, text="Perfil v1"))
     sqs_client.purge_queue(QueueUrl=queue_urls["profile"])
@@ -255,7 +250,6 @@ async def test_error_then_resubmit_flow(
     """
     user = make_user()
     user_id = UserId.from_string(user.id)
-    await insert_user(db_session, user)
 
     # 1. Submissão inicial
     created = await update_use_case.execute(
@@ -313,7 +307,6 @@ async def test_delete_profile_removes_from_database(
 
     user = make_user()
     user_id = UserId.from_string(user.id)
-    await insert_user(db_session, user)
 
     await update_use_case.execute(UpdateProfileInput(user.id, text="Perfil para deletar"))
 
@@ -338,7 +331,6 @@ async def test_delete_profile_publishes_profile_deleted_event(
     """
     user = make_user()
     user_id = UserId.from_string(user.id)
-    await insert_user(db_session, user)
 
     await update_use_case.execute(UpdateProfileInput(user.id, text="Perfil para deletar"))
     sqs_client.purge_queue(QueueUrl=queue_urls["profile"])
@@ -366,7 +358,6 @@ async def test_get_profile_raises_after_deletion(
     """
     user = make_user()
     user_id = UserId.from_string(user.id)
-    await insert_user(db_session, user)
 
     await update_use_case.execute(UpdateProfileInput(user.id, text="Perfil para deletar"))
     await delete_use_case.execute(user_id)
@@ -392,7 +383,6 @@ async def test_full_profile_lifecycle(
     """
     user = make_user()
     user_id = UserId.from_string(user.id)
-    await insert_user(db_session, user)
 
     # Cria
     created = await update_use_case.execute(

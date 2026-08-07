@@ -14,6 +14,7 @@ from src.application.dto.get_status_dto import GetJobStatusOutput
 from src.domain.job import JobId, ProfileId
 from src.domain.ports.job_repository import JobRepository
 from src.application.delete_job import JobNotFoundError
+from src.domain.exceptions import JobNotBelongError
 
 
 class GetJobStatusUseCase:
@@ -28,10 +29,13 @@ class GetJobStatusUseCase:
         Lança JobNotFoundError se o job_id não existir —
         mapeado para HTTP 404 pelo FastAPI router.
         """
-        job = await self._job_repository.find_by_id(profile_id, job_id)
+        job = await self._job_repository.find_by_id(job_id)
 
         if job is None:
             raise JobNotFoundError(f"Job não encontrada: '{job_id.__str__()}'")
+
+        if not job.profile_id.__eq__(profile_id):
+            JobNotBelongError(f"Job não pertence ao perfil: '{profile_id.__str__()}'")
 
         return GetJobStatusOutput(
             job_id=str(job.id),

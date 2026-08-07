@@ -33,7 +33,6 @@ from src.infrastructure.tests.conftest import (
     TEST_SQS_ENDPOINT,
     receive_messages,
     make_user,
-    insert_user,
     insert_job,
     insert_profile,
     publish_job_indexed,
@@ -78,7 +77,6 @@ async def test_job_indexed_marks_job_as_indexed_in_database(
     user = make_user()
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
     await insert_job(db_session, job_id, profile_id)
 
@@ -105,7 +103,6 @@ async def test_job_indexed_message_deleted_from_queue(
     user = make_user()
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
     await insert_job(db_session, job_id, profile_id)
 
@@ -152,7 +149,6 @@ async def test_profile_indexed_marks_profile_as_indexed_in_database(
     user = make_user()
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
     await insert_job(db_session, job_id, profile_id)
 
@@ -181,7 +177,6 @@ async def test_profile_indexed_message_deleted_from_queue(
     user = make_user(email="usertestqueue@jobmatch.ia")
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
     await insert_job(db_session, job_id, profile_id)
 
@@ -225,7 +220,6 @@ async def test_consumer_processes_multiple_events_in_one_poll(
     user = make_user(email="usertestpool@jobmatch.ia")
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
 
     job_id_1 = JobId.new()

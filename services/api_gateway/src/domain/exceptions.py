@@ -62,3 +62,6 @@ class UserAlreadyExistsError(Exception):
 
 class UserNotFoundError(Exception):
     pass
+
+class JobNotBelongError(Exception):
+    pass

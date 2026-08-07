@@ -81,7 +81,7 @@ async def db_session(session_factory) -> AsyncSession:
         yield session
         # Cleanup após o teste — ordem importa por causa das FKs
         await session.execute(__import__("sqlalchemy", fromlist=["text"]).text(
-            "TRUNCATE TABLE analyses, job_chunks, profile_chunks, jobs, profiles, users "
+            "TRUNCATE TABLE analyses, job_chunks, profile_chunks, jobs, profiles "
             "RESTART IDENTITY CASCADE"
         ))
         await session.commit()
@@ -163,20 +163,6 @@ def make_user(email: str = None) -> UserInput:
         email_verified= True,
         password_hash="5c778ed66a79ba86ec18ebc4a19c5f8acebc56c2ddbad10bd81bbd044b34d0aa",
     )
-
-async def insert_user(db_session, user: UserInput) -> None:
-    """Insere User mínima no banco para os testes."""
-    await db_session.execute(text("""
-        INSERT INTO users (id, email, email_verified, password_hash, created_at, updated_at)
-        VALUES (:id, :email, :email_verified, :password_hash, NOW(), NOW())
-        ON CONFLICT (id) DO NOTHING
-    """), {
-        "id": user.id, 
-        "email": user.email, 
-        "email_verified": user.email_verified, 
-        "password_hash": user.password_hash
-    })
-    await db_session.commit()
 
 async def insert_job(db_session, job_id: JobId, profile_id: ProfileId) -> None:
     """Insere Job mínima no banco para os testes."""

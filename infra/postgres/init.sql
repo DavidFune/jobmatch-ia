@@ -1,32 +1,22 @@
 -- infra/postgres/init.sql
 -- Executado automaticamente na primeira inicialização do container PostgreSQL.
 -- Em produção (RDS), este script é executado manualmente uma única vez.
+--
+-- Auth: Keycloak gerencia usuários, senha e tokens.
+-- profiles.user_id = sub do token Keycloak (UUID, sem FK — referência por valor)
 
 -- ── Extensões ─────────────────────────────────────────────────────────────────
 
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
--- ── Auth Context ──────────────────────────────────────────────────────────────
-
--- Tabela dominante — controla acesso e login.
--- Não conhece jobs diretamente — jobs são vinculados ao profile do usuário.
-CREATE TABLE IF NOT EXISTS users (
-    id              UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
-    email           VARCHAR(255) UNIQUE NOT NULL,
-    email_verified  BOOLEAN      NOT NULL DEFAULT FALSE,
-    password_hash   VARCHAR(255) NOT NULL,
-    created_at      TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
-);
-
 -- ── Profile Context ───────────────────────────────────────────────────────────
 
--- Cada usuário tem um perfil — user_id é FK para users.
--- Jobs são vinculados ao profile, não diretamente ao user.
+-- user_id = sub do token Keycloak — sem FK, referência por valor
+-- UNIQUE garante um perfil por usuário Keycloak
 CREATE TABLE IF NOT EXISTS profiles (
     id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id       UUID        NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    user_id       UUID        NOT NULL UNIQUE,
     current_text  TEXT        NOT NULL,
     status        VARCHAR(50) NOT NULL DEFAULT 'queued'
                   CHECK (status IN ('queued', 'indexed', 'error')),
@@ -38,8 +28,8 @@ CREATE TABLE IF NOT EXISTS profiles (
 
 -- ── Catalog Context ───────────────────────────────────────────────────────────
 
--- Jobs vinculadas ao profile — acesso indireto via profile.user_id.
--- ON DELETE CASCADE — se o profile for deletado, jobs são removidas.
+-- Jobs vinculadas ao profile via profile_id FK
+-- ON DELETE CASCADE — se o profile for deletado, jobs são removidas
 CREATE TABLE IF NOT EXISTS jobs (
     id            UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
     profile_id    UUID         NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -55,9 +45,8 @@ CREATE TABLE IF NOT EXISTS jobs (
 
 -- ── Agent Sessions ────────────────────────────────────────────────────────────
 
--- Uma sessão por profile — vinculada diretamente ao profile.
--- job_ids:       vagas cadastradas nesta sessão (profile_ids resolvidos via profile)
--- last_analysis: última análise — permite follow-up no chat
+-- Uma sessão por profile — UNIQUE garante sessão única por usuário
+-- Sessão deletada via DELETE /auth/session → usuário começa do zero
 CREATE TABLE IF NOT EXISTS chat_sessions (
     id            UUID  PRIMARY KEY DEFAULT gen_random_uuid(),
     profile_id    UUID  NOT NULL UNIQUE REFERENCES profiles(id) ON DELETE CASCADE,
@@ -109,7 +98,6 @@ CREATE TABLE IF NOT EXISTS analyses (
 
 -- ── Índices relacionais ───────────────────────────────────────────────────────
 
-CREATE INDEX IF NOT EXISTS idx_users_email              ON users(email);
 CREATE INDEX IF NOT EXISTS idx_profiles_user_id         ON profiles(user_id);
 CREATE INDEX IF NOT EXISTS idx_profiles_status          ON profiles(status);
 CREATE INDEX IF NOT EXISTS idx_jobs_profile_id          ON jobs(profile_id);
@@ -122,7 +110,7 @@ CREATE INDEX IF NOT EXISTS idx_profile_chunks_cat       ON profile_chunks(catego
 CREATE INDEX IF NOT EXISTS idx_analyses_job_id          ON analyses(job_id);
 CREATE INDEX IF NOT EXISTS idx_analyses_profile_id      ON analyses(profile_id);
 CREATE INDEX IF NOT EXISTS idx_analyses_score           ON analyses(score DESC);
-CREATE INDEX IF NOT EXISTS idx_chat_sessions_profile_id    ON chat_sessions(profile_id);
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_profile_id ON chat_sessions(profile_id);
 
 -- ── Índices vetoriais (IVFFlat) ───────────────────────────────────────────────
 
@@ -144,10 +132,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER trg_users_updated_at
-    BEFORE UPDATE ON users
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
-
 CREATE TRIGGER trg_profiles_updated_at
     BEFORE UPDATE ON profiles
     FOR EACH ROW EXECUTE FUNCTION update_updated_at();
@@ -165,6 +149,7 @@ CREATE TRIGGER trg_chat_sessions_updated_at
 DO $$
 BEGIN
     RAISE NOTICE 'JobMatch AI — schema inicializado com sucesso.';
-    RAISE NOTICE 'Tabelas: users, profiles, jobs, chat_sessions, job_chunks, profile_chunks, analyses';
+    RAISE NOTICE 'Auth: Keycloak (sem tabela users)';
+    RAISE NOTICE 'Tabelas: profiles, jobs, chat_sessions, job_chunks, profile_chunks, analyses';
     RAISE NOTICE 'Extensões: vector (PGVector), uuid-ossp';
 END $$;

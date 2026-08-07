@@ -27,7 +27,6 @@ class JobNotFoundError(Exception):
     Mapeada para HTTP 404 pelo FastAPI router.
     """
 
-
 # -- Use Case ---------------------------------------------------------------------
 
 class DeleteJobUseCase:

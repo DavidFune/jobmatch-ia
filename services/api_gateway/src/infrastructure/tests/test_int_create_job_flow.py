@@ -25,7 +25,6 @@ from src.infrastructure.repositories.sqs.sqs_event_publisher import SQSEventPubl
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_job_repository import SQLAlchemyJobRepository
 from src.infrastructure.tests.conftest import (
     receive_messages, 
-    insert_user, 
     insert_profile, 
     make_user, 
     TEST_SQS_ENDPOINT,
@@ -81,7 +80,6 @@ async def test_create_job_persists_in_database(
     user = make_user()
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
 
     output = await create_use_case.execute(CreateJobInput(
@@ -118,7 +116,6 @@ async def test_create_job_publishes_to_sqs(
     user = make_user()
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
 
     output = await create_use_case.execute(CreateJobInput(
@@ -158,7 +155,6 @@ async def test_create_job_banco_e_fila_consistentes(
     user = make_user()
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
 
     output = await create_use_case.execute(CreateJobInput(
@@ -199,7 +195,6 @@ async def test_create_multiple_jobs_generates_independent_events(
     user = make_user()
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
 
     output_1 = await create_use_case.execute(CreateJobInput(
@@ -249,7 +244,6 @@ async def test_worker_status_update_reflected_in_get_status(
     user = make_user()
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
 
     # Usuário cria a Job
@@ -288,7 +282,6 @@ async def test_worker_error_reflected_in_get_status(
     user = make_user()
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
 
     output = await create_use_case.execute(CreateJobInput(
@@ -324,7 +317,6 @@ async def test_delete_job_removes_from_database(
     user = make_user()
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
 
     created = await create_use_case.execute(CreateJobInput(
@@ -356,7 +348,6 @@ async def test_delete_job_publishes_job_deleted_event(
     user = make_user()
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
 
     created = await create_use_case.execute(CreateJobInput(
@@ -393,7 +384,6 @@ async def test_delete_nonexistent_job_raises_error(
     profile_id = ProfileId.new()
     job_id = JobId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
 
     with pytest.raises(JobNotFoundError):
@@ -426,7 +416,6 @@ async def test_full_job_lifecycle(
     user = make_user()
     profile_id = ProfileId.new()
 
-    await insert_user(db_session, user)
     await insert_profile(db_session, UserId.from_string(user.id), profile_id)
 
     # 1. Cria
