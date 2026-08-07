@@ -6,11 +6,8 @@ Nós implementados:
     node_append_profile: POST /profile/append via api-gateway
     node_delete_profile: DELETE /profile via api-gateway
 
-Cada nó:
-1. Extrai informações necessárias da mensagem do usuário via LLM
-2. Chama o api-gateway via api_gateway_client
-3. Atualiza o AgentState com o resultado
-4. Passa para format_response via action_result
+O token JWT está em state["user_id"] — passado em todas as chamadas
+ao api-gateway como Bearer token.
 """
 
 from __future__ import annotations
@@ -34,7 +31,7 @@ from src.infrastructure.api_clients.dtos import (
 )
 from src.application.nodes.prompts import (
     _EXTRACT_APPEND_TEXT_PROMPT,
-    _EXTRACT_PROFILE_TEXT_PROMPT
+    _EXTRACT_PROFILE_TEXT_PROMPT,
 )
 
 logger = logging.getLogger(__name__)
@@ -66,9 +63,9 @@ async def node_add_profile(state: AgentState) -> AgentState:
     """
     messages     = state.get("messages", [])
     last_message = messages[-1].get("content", "") if messages else ""
+    token        = state.get("user_id", "")  # JWT — Bearer token
 
     try:
-        # Extrai o texto do perfil da mensagem natural
         profile_text = await _extract_text(
             _EXTRACT_PROFILE_TEXT_PROMPT, last_message
         )
@@ -82,8 +79,10 @@ async def node_add_profile(state: AgentState) -> AgentState:
 
         logger.info("Criando perfil | chars=%d", len(profile_text))
 
-        # Chama o api-gateway
-        result = await create_profile(CreateProfileInput(text=profile_text))
+        result = await create_profile(
+            CreateProfileInput(text=profile_text),
+            token=token,
+        )
 
         logger.info("Perfil criado | profile_id=%s status=%s", result.profile_id, result.status)
 
@@ -117,12 +116,11 @@ async def node_append_profile(state: AgentState) -> AgentState:
     Nó: append_profile
 
     Extrai o novo conteúdo da mensagem e chama POST /profile/append.
-    Não altera o profile_id — o perfil já existe.
     """
     messages     = state.get("messages", [])
     last_message = messages[-1].get("content", "") if messages else ""
+    token        = state.get("user_id", "")
 
-    # Verifica se existe perfil para fazer append
     if not state.get("profile_id"):
         return {
             **state,
@@ -131,7 +129,6 @@ async def node_append_profile(state: AgentState) -> AgentState:
         }
 
     try:
-        # Extrai apenas o novo conteúdo da mensagem
         new_content = await _extract_text(
             _EXTRACT_APPEND_TEXT_PROMPT, last_message
         )
@@ -148,8 +145,10 @@ async def node_append_profile(state: AgentState) -> AgentState:
             state["profile_id"], len(new_content),
         )
 
-        # Chama o api-gateway
-        result = await append_profile(AppendProfileInput(text=new_content))
+        result = await append_profile(
+            AppendProfileInput(text=new_content),
+            token=token,
+        )
 
         logger.info(
             "Perfil atualizado | profile_id=%s status=%s",
@@ -192,6 +191,8 @@ async def node_delete_profile(state: AgentState) -> AgentState:
 
     Chama DELETE /profile e limpa profile_id do estado da sessão.
     """
+    token = state.get("user_id", "")
+
     if not state.get("profile_id"):
         return {
             **state,
@@ -201,14 +202,14 @@ async def node_delete_profile(state: AgentState) -> AgentState:
     try:
         logger.info("Deletando perfil | profile_id=%s", state["profile_id"])
 
-        result = await delete_profile()
+        result = await delete_profile(token=token)
 
         logger.info("Perfil deletado | profile_id=%s", result.profile_id)
 
         return {
             **state,
-            "profile_id":    None,      # limpa o profile_id da sessão
-            "last_analysis": None,      # análises anteriores ficam inválidas
+            "profile_id":    None,
+            "last_analysis": None,
             "action_result": {
                 "profile_id": result.profile_id,
                 "deleted":    result.deleted,
@@ -217,7 +218,6 @@ async def node_delete_profile(state: AgentState) -> AgentState:
         }
 
     except ApiGatewayNotFoundError:
-        # Perfil já foi deletado — limpa o estado da sessão mesmo assim
         return {
             **state,
             "profile_id":    None,

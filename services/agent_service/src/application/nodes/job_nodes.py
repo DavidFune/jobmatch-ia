@@ -1,15 +1,8 @@
 """
 Nós do LangGraph — operações de vagas.
 
-Nós implementados:
-    node_add_job: POST /jobs via api-gateway
-    node_status:  GET /jobs/{job_id}/status + GET /profile via api-gateway
-
-Cada nó:
-1. Extrai informações necessárias da mensagem via LLM
-2. Chama o api-gateway via api_gateway_client
-3. Atualiza o AgentState com o resultado
-4. Passa para format_response via action_result
+token JWT extraído de state["user_id"] e passado em todas as
+chamadas ao api-gateway como Bearer token.
 """
 
 from __future__ import annotations
@@ -30,10 +23,7 @@ from src.infrastructure.api_clients.dtos import (
     ApiGatewayError,
     ApiGatewayNotFoundError,
 )
-
-from src.application.nodes.prompts import (
-    _EXTRACT_JOB_PROMPT
-)
+from src.application.nodes.prompts import _EXTRACT_JOB_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +51,6 @@ async def _extract_job_info(message: str) -> dict:
         return json.loads(json_match.group())
     except Exception as e:
         logger.error("Falha ao extrair informações da vaga: %s", e)
-        # Fallback — usa a mensagem completa como texto da vaga
         return {
             "company": "Não informado",
             "title":   "Não informado",
@@ -75,14 +64,13 @@ async def node_add_job(state: AgentState) -> AgentState:
     """
     Nó: add_job
 
-    Extrai informações da vaga da mensagem e chama POST /jobs.
-    Adiciona o job_id à lista de vagas da sessão.
+    Extrai informações da vaga e chama POST /jobs com token JWT.
     """
     messages     = state.get("messages", [])
     last_message = messages[-1].get("content", "") if messages else ""
+    token        = state.get("user_id", "")  # JWT — Bearer token
 
     try:
-        # Extrai company, title e text da mensagem
         job_info = await _extract_job_info(last_message)
 
         company = job_info.get("company", "Não informado")
@@ -98,13 +86,11 @@ async def node_add_job(state: AgentState) -> AgentState:
 
         logger.info("Criando vaga | company=%s title=%s", company, title)
 
-        result  = await create_job(CreateJobInput(
-            company=company,
-            title=title,
-            original_text=text,
-        ))
+        result = await create_job(
+            CreateJobInput(company=company, title=title, original_text=text),
+            token=token,
+        )
 
-        # Adiciona job_id à lista da sessão
         job_ids = list(state.get("job_ids", []))
         job_ids.append(result.job_id)
 
@@ -124,29 +110,20 @@ async def node_add_job(state: AgentState) -> AgentState:
 
     except ApiGatewayError as e:
         logger.error("Falha ao criar vaga: %s", e)
-        return {
-            **state,
-            "error": f"Não foi possível cadastrar a vaga: {e.detail}",
-        }
+        return {**state, "error": f"Não foi possível cadastrar a vaga: {e.detail}"}
     except Exception as e:
         logger.error("Erro inesperado ao criar vaga: %s", e)
-        return {
-            **state,
-            "error": "Ocorreu um erro inesperado ao cadastrar a vaga. Tente novamente.",
-        }
+        return {**state, "error": "Ocorreu um erro inesperado ao cadastrar a vaga. Tente novamente."}
 
 
 async def node_status(state: AgentState) -> AgentState:
     """
     Nó: status
 
-    Consulta o status do perfil e/ou das vagas cadastradas.
-    Se o usuário mencionar uma vaga específica, busca o status dela.
-    Caso contrário, retorna o status de todas as vagas + perfil.
+    Consulta status do perfil e vagas com token JWT.
     """
-    messages     = state.get("messages", [])
-    last_message = messages[-1].get("content", "") if messages else ""
-    job_ids      = state.get("job_ids", [])
+    job_ids = state.get("job_ids", [])
+    token   = state.get("user_id", "")  # JWT — Bearer token
 
     status_info: dict = {}
 
@@ -154,10 +131,10 @@ async def node_status(state: AgentState) -> AgentState:
         # Status do perfil
         if state.get("profile_id"):
             try:
-                profile = await get_profile()
+                profile = await get_profile(token=token)  # ← token
                 status_info["profile"] = {
-                    "profile_id": profile.profile_id,
-                    "status":     profile.status,
+                    "profile_id":   profile.profile_id,
+                    "status":       profile.status,
                     "total_chunks": profile.total_chunks,
                 }
             except ApiGatewayNotFoundError:
@@ -170,17 +147,14 @@ async def node_status(state: AgentState) -> AgentState:
             jobs_status = []
             for job_id in job_ids:
                 try:
-                    job = await get_job_status(job_id)
+                    job = await get_job_status(job_id, token=token)  # ← token
                     jobs_status.append({
                         "job_id":       job.job_id,
                         "status":       job.status,
                         "error_reason": job.error_reason,
                     })
                 except ApiGatewayNotFoundError:
-                    jobs_status.append({
-                        "job_id": job_id,
-                        "status": "não encontrado",
-                    })
+                    jobs_status.append({"job_id": job_id, "status": "não encontrado"})
             status_info["jobs"] = jobs_status
         else:
             status_info["jobs"] = []
@@ -190,15 +164,8 @@ async def node_status(state: AgentState) -> AgentState:
             status_info["profile"].get("status"), len(status_info.get("jobs", [])),
         )
 
-        return {
-            **state,
-            "action_result": status_info,
-            "error":         None,
-        }
+        return {**state, "action_result": status_info, "error": None}
 
     except Exception as e:
         logger.error("Erro ao consultar status: %s", e)
-        return {
-            **state,
-            "error": "Não foi possível consultar o status. Tente novamente.",
-        }
+        return {**state, "error": "Não foi possível consultar o status. Tente novamente."}

@@ -1,18 +1,8 @@
 """
 Nó do LangGraph — análise de compatibilidade entre vaga e perfil.
 
-Nó implementado:
-    node_analyze: chama o AnalyzeJobUseCase diretamente (sem HTTP)
-
-Diferença dos outros nós:
-- Não chama o api-gateway via HTTP
-- Chama o AnalyzeJobUseCase diretamente — está no mesmo serviço
-- Precisa de job_id e profile_id do AgentState
-
-Lógica de seleção de vaga:
-- Se há apenas uma vaga na sessão → usa ela automaticamente
-- Se há múltiplas vagas → LLM identifica qual o usuário quer
-- Se não há vagas → orienta o usuário a cadastrar uma vaga
+node_analyze chama o AnalyzeJobUseCase diretamente (mesmo serviço).
+get_job_status chama o api-gateway com token JWT do AgentState.
 """
 
 from __future__ import annotations
@@ -28,6 +18,7 @@ from src.application.analyze_job import AnalyzeJobInput, AnalyzeJobUseCase
 from src.infrastructure.api_clients.api_gateway_client import get_job_status
 from src.infrastructure.api_clients.dtos import ApiGatewayNotFoundError
 from src.application.nodes.prompts import _SELECT_JOB_PROMPT
+
 logger = logging.getLogger(__name__)
 
 
@@ -39,11 +30,7 @@ def _build_llm() -> OllamaLLM:
 
 
 async def _select_job_id(job_ids: list[str], message: str) -> str:
-    """
-    Seleciona qual job_id o usuário quer analisar.
-    Com uma vaga → retorna direto.
-    Com múltiplas → usa LLM para identificar.
-    """
+    """Seleciona qual job_id o usuário quer analisar via LLM."""
     if len(job_ids) == 1:
         return job_ids[0]
 
@@ -59,7 +46,7 @@ async def _select_job_id(job_ids: list[str], message: str) -> str:
     except (ValueError, IndexError):
         pass
 
-    return job_ids[0]  # fallback para a primeira vaga
+    return job_ids[0]
 
 
 async def node_analyze(
@@ -70,17 +57,13 @@ async def node_analyze(
     Nó: analyze
 
     Verifica pré-condições, seleciona a vaga e executa AnalyzeJobUseCase.
-    Atualiza last_analysis no estado da sessão para permitir follow-up.
-
-    Pré-condições:
-    - profile_id deve existir no estado
-    - job_ids deve ter pelo menos uma vaga
-    - Job deve estar com status INDEXED no api-gateway
+    token JWT extraído de state["user_id"] para autenticar no api-gateway.
     """
     messages     = state.get("messages", [])
     last_message = messages[-1].get("content", "") if messages else ""
     job_ids      = state.get("job_ids", [])
     profile_id   = state.get("profile_id")
+    token        = state.get("user_id", "")  # JWT — Bearer token
 
     # ── Valida pré-condições ──────────────────────────────────────────────────
 
@@ -109,12 +92,12 @@ async def node_analyze(
     # ── Verifica se a vaga está indexada ──────────────────────────────────────
 
     try:
-        job_status = await get_job_status(job_id)
+        job_status_result = await get_job_status(job_id, token=token)  # ← token
 
-        if job_status.status != "indexed":
+        if job_status_result.status != "indexed":
             return {
                 **state,
-                "error": f"A vaga ainda não foi indexada (status: {job_status.status}). "
+                "error": f"A vaga ainda não foi indexada (status: {job_status_result.status}). "
                          f"Aguarde alguns instantes e tente novamente.",
             }
     except ApiGatewayNotFoundError:
@@ -125,7 +108,6 @@ async def node_analyze(
         }
     except Exception as e:
         logger.warning("Não foi possível verificar status da vaga: %s", e)
-        # Continua mesmo sem verificar — o use case vai falhar se não houver chunks
 
     # ── Executa a análise ─────────────────────────────────────────────────────
 
@@ -142,10 +124,7 @@ async def node_analyze(
             embedding_port=OllamaEmbeddingAdapter(),
         )
 
-        logger.info(
-            "Iniciando análise | job_id=%s profile_id=%s",
-            job_id, profile_id,
-        )
+        logger.info("Iniciando análise | job_id=%s profile_id=%s", job_id, profile_id)
 
         output = await use_case.execute(AnalyzeJobInput(
             job_id=job_id,
