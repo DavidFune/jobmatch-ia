@@ -16,7 +16,7 @@ load_dotenv()
 
 from src.api.exception_handlers import register_exception_handlers
 from src.api.middleware import SanitizeBodyMiddleware
-from src.api.routers import jobs, profile
+from src.api.routers import jobs, profile, auth
 from src.worker import run_event_consumer
 
 logging.basicConfig(
@@ -64,6 +64,7 @@ app.add_middleware(SanitizeBodyMiddleware)
 register_exception_handlers(app)
 app.include_router(jobs.router)
 app.include_router(profile.router)
+app.include_router(auth.router)
 
 
 @app.get("/health", tags=["health"])

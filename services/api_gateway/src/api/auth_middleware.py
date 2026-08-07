@@ -59,7 +59,7 @@ async def get_current_user(
 
     # Carrega user do banco para ter profile_id e session_id atualizados
     repository = SQLAlchemyUserRepository(session)
-    user       = await repository.find_by_id(UserId.from_string(user_id))
+    user       = await repository.get_user_context(UserId.from_string(user_id))
 
     if user is None:
         raise credentials_exception

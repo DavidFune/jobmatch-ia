@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, Integer, String, Text, Boolean
+from sqlalchemy import Column, DateTime, Integer, String, Text, Boolean, JSON
 from sqlalchemy.dialects.postgresql import UUID
 
 from src.infrastructure.repositories.sqlalchemy.database import Base
@@ -51,3 +51,28 @@ class ProfileModel(Base):
     error_reason  = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False)
     updated_at = Column(DateTime(timezone=True), nullable=False)
+
+class ChatSessionModel(Base):
+    """
+    ORM model da tabela chat_sessions.
+
+    Uma sessão por profile — vinculada via profile_id (UNIQUE).
+    Persiste o AgentState entre mensagens do usuário.
+
+    Campos:
+        profile_id:    FK para profiles — resolve user_id via JOIN
+        job_ids:       lista de job_ids cadastrados nesta sessão (JSONB)
+        last_analysis: última análise realizada — permite follow-up (JSONB)
+        messages:      histórico completo da conversa [{role, content}] (JSONB)
+
+    Sem FK direta para users — acesso via profiles.user_id.
+    """
+    __tablename__ = "chat_sessions"
+
+    id            = Column(UUID(as_uuid=True), primary_key=True)
+    profile_id    = Column(UUID(as_uuid=True), unique=True, nullable=False)
+    job_ids       = Column(JSON, nullable=False, default=list)
+    last_analysis = Column(JSON, nullable=True)
+    messages      = Column(JSON, nullable=False, default=list)
+    created_at    = Column(DateTime(timezone=True), nullable=False)
+    updated_at    = Column(DateTime(timezone=True), nullable=False)

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from domain.user import User, UserId
+from src.domain.user import User, UserId
 
 
 class UserRepository(ABC):

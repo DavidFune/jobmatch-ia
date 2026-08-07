@@ -19,12 +19,12 @@ from datetime import datetime, timedelta, timezone
 from jose import jwt
 from passlib.context import CryptContext
 
-from domain.exceptions import (
+from src.domain.exceptions import (
     UserNotFoundError,
     InvalidPasswordError,
     EmailNotVerifiedError,
 )
-from domain.ports.user_repository import UserRepository
+from src.domain.ports.user_repository import UserRepository
 
 logger = logging.getLogger(__name__)
 

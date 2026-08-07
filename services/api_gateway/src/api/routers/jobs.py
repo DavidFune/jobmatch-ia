@@ -26,7 +26,7 @@ from src.api.schemas import (
 from src.application.create_job import CreateJobInput, CreateJobUseCase
 from src.application.delete_job import DeleteJobInput, DeleteJobUseCase
 from src.application.get_job_status import GetJobStatusUseCase, JobId
-from src.application.list_jobs import ListJobsUseCase, UserId
+from src.application.list_jobs import ListJobsUseCase, ProfileId
 
 from src.domain.value_objects.job_status import JobStatus
 from src.infrastructure.repositories.sqlalchemy.database import get_session
@@ -105,7 +105,7 @@ async def list_jobs(
     """
     use_case = ListJobsUseCase(repository)
     jobs     = await use_case.execute(
-        user_id=UserId.from_string(current_user.user_id),
+        user_id=ProfileId.from_string(current_user.user_id),
         status_filter=status,
     )
  
@@ -139,7 +139,7 @@ async def get_job_status(
     use_case = GetJobStatusUseCase(repository)
     output   = await use_case.execute(
         job_id_raw=JobId.from_string(job_id),
-        user_id=UserId.from_string(current_user.user_id),
+        user_id=ProfileId.from_string(current_user.user_id),
 
     )
     return JobStatusResponse(

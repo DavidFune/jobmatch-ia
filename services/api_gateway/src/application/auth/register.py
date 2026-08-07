@@ -18,9 +18,9 @@ from dataclasses import dataclass
 
 from passlib.context import CryptContext
 
-from domain.user import User
-from domain.exceptions import UserAlreadyExistsError
-from domain.ports.user_repository import UserRepository
+from src.domain.user import User
+from src.domain.exceptions import UserAlreadyExistsError
+from src.domain.ports.user_repository import UserRepository
 
 logger = logging.getLogger(__name__)
 
