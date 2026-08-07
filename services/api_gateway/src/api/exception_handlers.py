@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from src.application.delete_job import JobNotFoundError
 from src.application.get_profile import ProfileNotFoundError
 from src.domain.job import JobError
-from src.domain.exceptions import ProfileError, InvalidProfileStatusTransitionError
+from src.domain.exceptions import ProfileError, InvalidProfileStatusTransitionError, JobNotBelongError
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +56,15 @@ def register_exception_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
+    @app.exception_handler(JobNotBelongError)
+    async def unhandled_exception_handler(
+        request: Request, exc: JobNotBelongError
+    ) -> JSONResponse:
+        logger.exception("Erro não tratado: %s", exc)
+        return JSONResponse(
+            status_code=404,
+            content={"detail": "Não possuie autorização para acessar esse recurso."},
+        )
     @app.exception_handler(Exception)
     async def unhandled_exception_handler(
         request: Request, exc: Exception

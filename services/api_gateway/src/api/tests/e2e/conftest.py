@@ -1,14 +1,14 @@
 """
 Fixtures para testes E2E do api-gateway.
 
+Auth em dev: JWT gerado localmente com sub e email — sem Keycloak.
+O api-gateway em ENVIRONMENT=dev decodifica sem validar assinatura.
+
 Pré-requisitos (todos devem estar rodando):
     docker-compose up -d postgres-test localstack-test ollama-test
     worker_jobs:    PYTHONPATH=src uv run python3 src/main.py
     worker_profile: PYTHONPATH=src uv run python3 src/main.py
-    api-gateway:    PYTHONPATH=src uv run uvicorn src.main:app --port 8000
-
-Os workers consomem as filas e atualizam os status no banco.
-O api-gateway consome queue-gateway via SQSConsumer no lifespan.
+    api-gateway:    ENVIRONMENT=dev PYTHONPATH=src uv run uvicorn src.main:app --port 8000
 """
 
 from __future__ import annotations
@@ -22,22 +22,23 @@ import pytest
 import pytest_asyncio
 from dotenv import load_dotenv
 from httpx import AsyncClient
+from jose import jwt
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
-from sqlalchemy import text
 
+from src.domain.user import UserId
 load_dotenv(".env", override=True)
 
 TEST_DATABASE_URL  = os.getenv("TEST_DATABASE_URL")
 TEST_SQS_ENDPOINT  = os.getenv("TEST_SQS_ENDPOINT")
 TEST_QUEUE_JOBS    = os.getenv("TEST_QUEUE_JOBS_URL")
 TEST_QUEUE_PROFILE = os.getenv("TEST_QUEUE_PROFILE_URL")
-TEST_QUEUE_GATEWAY = os.getenv("TEST_QUEUE_APIGATEWAY_URL")
-API_GATEWAY_URL    = os.getenv("API_GATEWAY_URL", "http://localhost:8000")
+TEST_QUEUE_GATEWAY = os.getenv("TEST_QUEUE_GATEWAY_URL")
+API_GATEWAY_URL    = os.getenv("API_GATEWAY_URL")
 
-# Tempo máximo para indexação (workers + Ollama)
-INDEXING_TIMEOUT   = int(os.getenv("E2E_INDEXING_TIMEOUT", "120"))
-POLLING_INTERVAL   = 2
+INDEXING_TIMEOUT = int(os.getenv("E2E_INDEXING_TIMEOUT", "120"))
+POLLING_INTERVAL = 2
 
 
 # ── Engine ────────────────────────────────────────────────────────────────────
@@ -61,30 +62,60 @@ def session_factory(test_engine):
 @pytest_asyncio.fixture(scope="function", autouse=True)
 async def clean_database(session_factory):
     """Limpa o banco antes e após cada teste E2E."""
-    # Limpa antes — garante estado limpo mesmo se teste anterior falhou
     async with session_factory() as session:
         await session.execute(text(
-            "TRUNCATE TABLE job_chunks, profile_chunks, jobs, profiles "
-            "RESTART IDENTITY CASCADE"
+            "TRUNCATE TABLE job_chunks, profile_chunks, jobs, "
+            "chat_sessions, profiles RESTART IDENTITY CASCADE"
         ))
         await session.commit()
-
     yield
-
-    # Limpa após
     async with session_factory() as session:
         await session.execute(text(
-            "TRUNCATE TABLE job_chunks, profile_chunks, jobs, profiles "
-            "RESTART IDENTITY CASCADE"
+            "TRUNCATE TABLE job_chunks, profile_chunks, jobs, "
+            "chat_sessions, profiles RESTART IDENTITY CASCADE"
         ))
         await session.commit()
 
-# ── HTTP Client ───────────────────────────────────────────────────────────────
+
+# ── Auth ──────────────────────────────────────────────────────────────────────
+
+def make_jwt(user_id: str | None = None, email: str = "test@jobmatch.ai") -> str:
+    """
+    Gera um JWT simples para testes em dev.
+    O api-gateway em ENVIRONMENT=dev decodifica sem validar assinatura.
+    """
+    return jwt.encode(
+        {
+            "sub":   user_id or UserId.new().__str__(),
+            "email": email,
+        },
+        key="dev-secret",
+        algorithm="HS256",
+    )
+
+
+@pytest.fixture
+def test_user_id() -> str:
+    """UUID fixo por teste — garante isolamento entre usuários."""
+    return UserId.new().__str__()
+
+
+@pytest.fixture
+def auth_token(test_user_id: str) -> str:
+    """JWT do usuário de teste."""
+    return make_jwt(user_id=test_user_id)
+
 
 @pytest_asyncio.fixture
-async def http_client():
-    """Cliente HTTP apontando para o api-gateway real rodando na porta 8000."""
-    async with AsyncClient(base_url=API_GATEWAY_URL) as client:
+async def http_client(auth_token: str):
+    """
+    Cliente HTTP autenticado apontando para o api-gateway real.
+    Todas as requisições incluem o JWT no header Authorization.
+    """
+    async with AsyncClient(
+        base_url=API_GATEWAY_URL,
+        headers={"Authorization": f"Bearer {auth_token}"},
+    ) as client:
         yield client
 
 
@@ -102,7 +133,9 @@ def sqs_client():
 
 
 @pytest.fixture(scope="session")
-def queue_urls() -> dict:
+def queue_urls(sqs_client) -> dict:
+    from urllib.parse import urlparse, urlunparse
+
     return {
         "jobs":    TEST_QUEUE_JOBS,
         "profile": TEST_QUEUE_PROFILE,
@@ -140,8 +173,7 @@ async def wait_until_status(
     timeout: int = INDEXING_TIMEOUT,
 ) -> None:
     """
-    Aguarda até que o recurso (profile ou job) atinja o status esperado.
-    Faz polling via HTTP no api-gateway a cada POLLING_INTERVAL segundos.
+    Aguarda até que o recurso atinja o status esperado via polling HTTP.
 
     Args:
         resource:        "profile" ou "job"
@@ -164,6 +196,7 @@ async def wait_until_status(
             if response.status_code == 200:
                 if response.json().get("status") == expected_status:
                     return
+
         elif resource == "job":
             response = await http_client.get(f"/jobs/{resource_id}/status")
             if response.status_code == 200:

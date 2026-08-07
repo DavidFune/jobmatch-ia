@@ -35,7 +35,7 @@ class GetJobStatusUseCase:
             raise JobNotFoundError(f"Job não encontrada: '{job_id.__str__()}'")
 
         if not job.profile_id.__eq__(profile_id):
-            JobNotBelongError(f"Job não pertence ao perfil: '{profile_id.__str__()}'")
+            raise JobNotBelongError(f"Job não pertence ao perfil: '{profile_id.__str__()}'")
 
         return GetJobStatusOutput(
             job_id=str(job.id),

@@ -76,8 +76,8 @@ async def create_job(
     """
     use_case = CreateJobUseCase(repository, publisher)
         
-    output   = await use_case.execute(CreateJobInput(
-        user_id=current_user.user_id,
+    output = await use_case.execute(CreateJobInput(
+        profile_id=current_user.profile_id,
         company=body.company,
         title=body.title,
         original_text=body.original_text,
@@ -105,7 +105,7 @@ async def list_jobs(
     """
     use_case = ListJobsUseCase(repository)
     jobs     = await use_case.execute(
-        user_id=ProfileId.from_string(current_user.user_id),
+        profile_id=ProfileId.from_string(current_user.profile_id),
         status_filter=status,
     )
  
@@ -137,9 +137,10 @@ async def get_job_status(
     queued → indexed | error
     """
     use_case = GetJobStatusUseCase(repository)
+    profile_id = ProfileId.from_string(current_user.profile_id) if current_user.profile_id != None else None
     output   = await use_case.execute(
-        job_id_raw=JobId.from_string(job_id),
-        user_id=ProfileId.from_string(current_user.user_id),
+        job_id=JobId.from_string(job_id),
+        profile_id=profile_id,
 
     )
     return JobStatusResponse(
@@ -167,5 +168,5 @@ async def delete_job(
     Analyses associadas não são removidas automaticamente.
     """
     use_case = DeleteJobUseCase(repository, publisher)
-    output   = await use_case.execute(DeleteJobInput(user_id=current_user.user_id, job_id=job_id))
+    output   = await use_case.execute(DeleteJobInput(profile_id=current_user.profile_id, job_id=job_id))
     return DeleteJobResponse(job_id=output.job_id, deleted=output.deleted)

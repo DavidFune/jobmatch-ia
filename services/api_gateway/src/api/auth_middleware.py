@@ -25,6 +25,11 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from jose.exceptions import ExpiredSignatureError
 from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.infrastructure.repositories.sqlalchemy.models import ProfileModel
+from src.infrastructure.repositories.sqlalchemy.database import get_session
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +44,9 @@ bearer_scheme = HTTPBearer()
 
 class CurrentUser(BaseModel):
     """Dados do usuário autenticado extraídos do JWT do Keycloak."""
-    user_id: str   # sub do token Keycloak
-    email:   str
+    user_id:    str   # sub do token Keycloak
+    profile_id: str | None = None
+    email:      str
 
 
 @lru_cache(maxsize=1)
@@ -68,6 +74,7 @@ async def _fetch_jwks() -> dict:
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    session:     AsyncSession                 = Depends(get_session),
 ) -> CurrentUser:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -105,7 +112,19 @@ async def get_current_user(
         if not user_id:
             raise credentials_exception
 
-        return CurrentUser(user_id=user_id, email=email)
+         # Busca profile_id pelo user_id — uma query leve por request
+        result = await session.execute(
+            select(ProfileModel.id).where(
+                ProfileModel.user_id == user_id
+            )
+        )
+        profile_id = result.scalar_one_or_none()
+
+        return CurrentUser(
+            user_id=user_id,
+            email=email,
+            profile_id=str(profile_id) if profile_id else None,
+        )
 
     except ExpiredSignatureError:
         logger.warning("Token expirado")
