@@ -61,3 +61,14 @@ class ChatSessionModel(Base):
     messages      = Column(JSON, nullable=False, default=list)
     created_at    = Column(DateTime(timezone=True), nullable=False)
     updated_at    = Column(DateTime(timezone=True), nullable=False)
+
+class ProfileModel(Base):
+    """
+    ORM model read-only da tabela profiles.
+    Usado exclusivamente pelo auth_middleware para resolver
+    user_id → profile_id via JWT.
+    """
+    __tablename__ = "profiles"
+ 
+    id      = Column(UUID(as_uuid=True), primary_key=True)
+    user_id = Column(UUID(as_uuid=True), nullable=True)

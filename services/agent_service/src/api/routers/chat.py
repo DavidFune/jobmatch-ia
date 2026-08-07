@@ -1,22 +1,22 @@
 """
+services/agent_service/src/api/routers/chat.py
+
 Router FastAPI — endpoint conversacional do agente LangGraph.
 
 POST /agent/chat
-    Recebe mensagem em linguagem natural
-    Executa o grafo LangGraph completo (classify → route → ação → format)
-    Retorna resposta do agente + estado da sessão
-
-O Gradio chama este endpoint a cada mensagem do usuário,
-mantendo o session_id fixo durante toda a conversa.
+    Requer autenticação via JWT (Bearer token).
+    profile_id e user_id extraídos do JWT via get_current_user.
+    Não precisa de session_id no body — sessão identificada pelo profile_id.
 """
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.schemas import ChatRequest, ChatResponse
-from src.application.chat import ChatInput, ChatUseCase
+from src.api.auth_middleware import CurrentUser, get_current_user
+from src.application.chat import ChatInput, ChatOutput, ChatUseCase
 from src.infrastructure.repositories.sqlalchemy.database import get_session
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_session_repository import (
     SQLAlchemySessionRepository,
@@ -25,60 +25,82 @@ from src.infrastructure.repositories.sqlalchemy.sqlalchemy_session_repository im
 router = APIRouter(prefix="/agent", tags=["agent"])
 
 
+# ── Schemas ───────────────────────────────────────────────────────────────────
+
+class ChatRequest(BaseModel):
+    """
+    Corpo da requisição POST /agent/chat.
+    session_id removido — sessão identificada pelo profile_id do JWT.
+    """
+    message: str = Field(
+        ...,
+        min_length=1,
+        description="Mensagem do usuário em linguagem natural",
+    )
+
+
+class ChatResponse(BaseModel):
+    profile_id:   str | None = None
+    response:     str
+    intent:       str | None = None
+    job_count:    int        = 0
+    has_analysis: bool       = False
+
+
+# ── Endpoint ──────────────────────────────────────────────────────────────────
+
 @router.post(
     "/chat",
     response_model=ChatResponse,
     status_code=200,
     summary="Enviar mensagem ao agente JobMatch AI",
-    description="""
-Processa uma mensagem em linguagem natural e retorna a resposta do agente.
-
-O agente mantém o contexto da conversa via `session_id` — o Gradio
-deve gerar um UUID único por conversa e reutilizá-lo em todas
-as mensagens da mesma sessão.
-
-**Intenções suportadas:**
-- Cadastrar perfil profissional
-- Adicionar informações ao perfil (cursos, certificações, experiências)
-- Deletar perfil
-- Cadastrar vagas para análise
-- Analisar compatibilidade com vagas
-- Consultar status do perfil e vagas
-    """,
     responses={
-        200: {"description": "Resposta do agente processada com sucesso"},
-        503: {"description": "LLM ou serviço de embedding indisponível"},
+        401: {"description": "Token JWT ausente ou inválido"},
+        403: {"description": "Sem permissão"},
     },
 )
 async def chat(
-    body:    ChatRequest,
-    session: AsyncSession = Depends(get_session),
+    body:         ChatRequest,
+    current_user: CurrentUser = Depends(get_current_user),
+    session:      AsyncSession = Depends(get_session),
 ) -> ChatResponse:
     """
-    Exemplos de mensagens suportadas:
+    Processa uma mensagem em linguagem natural e retorna a resposta do agente.
 
-    - "Quero cadastrar meu perfil profissional: [texto do perfil]"
-    - "Acabei de terminar um bootcamp de AWS, quero adicionar ao meu perfil"
-    - "Cadastre essa vaga: [descrição da vaga]"
-    - "Analise minha compatibilidade com a última vaga"
-    - "Qual o status do meu perfil?"
-    - "Apague meu perfil"
+    A sessão é identificada pelo profile_id extraído do JWT — sem session_id
+    no body. O contexto da conversa é restaurado automaticamente no login.
+
+    Se o usuário ainda não tem perfil (profile_id = None), o agente orienta
+    a criar um antes de continuar.
     """
+    # Usuário sem perfil — orienta a criar antes de usar o chat
+    if not current_user.profile_id:
+        return ChatResponse(
+            profile_id=None,
+            response=(
+                "Você ainda não tem um perfil cadastrado. "
+                "Cadastre seu perfil profissional no JobMatch AI para começar."
+            ),
+            intent="unknown",
+            job_count=0,
+            has_analysis=False,
+        )
+
     use_case = ChatUseCase(
         session_repository=SQLAlchemySessionRepository(session),
         db_session=session,
     )
 
     output = await use_case.execute(ChatInput(
-        session_id=body.session_id,
+        profile_id=current_user.profile_id,
+        user_id=current_user.user_id,
         message=body.message,
     ))
 
     return ChatResponse(
-        session_id=output.session_id,
+        profile_id=output.profile_id,
         response=output.response,
         intent=output.intent,
-        profile_id=output.profile_id,
         job_count=output.job_count,
         has_analysis=output.has_analysis,
     )
