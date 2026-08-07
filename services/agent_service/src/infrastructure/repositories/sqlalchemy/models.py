@@ -30,6 +30,7 @@ class AnalysisModel(Base):
     gaps           = Column(JSON, nullable=False, default=list)
     details        = Column(JSON, nullable=False, default=dict)
     created_at     = Column(DateTime(timezone=True), nullable=False)
+    updated_at     = Column(DateTime(timezone=True), nullable=False)
 
 
 class ChatSessionModel(Base):

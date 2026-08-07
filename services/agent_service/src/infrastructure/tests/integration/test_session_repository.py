@@ -3,11 +3,11 @@ Testes de integração — AgentState + SQLAlchemySessionRepository.
 
 O que é testado:
 - Persistência do AgentState no PostgreSQL
-- Carregamento do estado por session_id
+- Carregamento do estado por profile_id (chave da sessão)
 - Upsert — atualiza se já existe, cria se não existe
-- Estado inicial correto para nova sessão
-- Persistência de profile_id, job_ids, last_analysis e messages
-- Isolamento entre sessões diferentes
+- Persistência de job_ids, last_analysis e messages
+- Isolamento entre sessões de profiles diferentes
+- Campos transientes (intent, action_result, error) não persistem
 
 Pré-requisito:
     docker-compose -f docker-compose.yml -f docker-compose.test.yml up -d postgres-test
@@ -15,14 +15,16 @@ Pré-requisito:
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 import pytest_asyncio
 
-from src.domain.value_objects import UUID
 from src.domain.session import AgentState
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_session_repository import (
     SQLAlchemySessionRepository,
 )
+from src.infrastructure.tests.integration.conftest import insert_profile
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -32,16 +34,23 @@ async def repository(db_session) -> SQLAlchemySessionRepository:
     return SQLAlchemySessionRepository(db_session)
 
 
-def make_state(
-    session_id:    str | None      = None,
-    profile_id:    str | None      = None,
-    job_ids:       list[str]       | None = None,
-    last_analysis: dict | None     = None,
-    messages:      list[dict]      | None = None,
+async def make_state_with_profile(
+    db_session,
+    profile_id:    uuid.UUID | None = None,
+    job_ids:       list[str]        | None = None,
+    last_analysis: dict | None      = None,
+    messages:      list[dict]       | None = None,
 ) -> AgentState:
+    """
+    Cria AgentState com profile inserido no banco.
+    profile_id é a chave da sessão — precisa existir em profiles.
+    """
+    pid = profile_id or uuid.uuid4()
+    await insert_profile(db_session, pid)
+
     return AgentState(
-        session_id=session_id or UUID.new().__str__(),
-        profile_id=profile_id,
+        profile_id=str(pid),
+        user_id=str(uuid.uuid4()),   # sub do JWT — não persiste
         job_ids=job_ids or [],
         last_analysis=last_analysis,
         messages=messages or [],
@@ -55,9 +64,9 @@ def make_state(
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_get_returns_none_for_unknown_session(repository):
-    """get() deve retornar None para session_id desconhecido."""
-    result = await repository.get(UUID.new().__str__())
+async def test_get_returns_none_for_unknown_profile_id(repository):
+    """get() deve retornar None para profile_id sem sessão cadastrada."""
+    result = await repository.get(uuid.uuid4())
     assert result is None
 
 
@@ -65,181 +74,198 @@ async def test_get_returns_none_for_unknown_session(repository):
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_save_and_get_returns_same_session_id(repository):
-    """Estado salvo deve ser recuperado pelo mesmo session_id."""
-    state = make_state()
+async def test_save_and_get_returns_same_profile_id(repository, db_session):
+    """Estado salvo deve ser recuperado pelo mesmo profile_id."""
+    state = await make_state_with_profile(db_session)
     await repository.save(state)
 
-    loaded = await repository.get(state["session_id"])
+    loaded = await repository.get(uuid.UUID(state["profile_id"]))
     assert loaded is not None
-    assert loaded["session_id"] == state["session_id"]
+    assert loaded["profile_id"] == state["profile_id"]
 
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_save_and_get_persists_profile_id(repository):
-    """profile_id deve ser persistido e recuperado corretamente."""
-    profile_id = UUID.new().__str__()
-    state      = make_state(profile_id=profile_id)
-
-    await repository.save(state)
-    loaded = await repository.get(state["session_id"])
-
-    assert loaded["profile_id"] == profile_id
-
-
-@pytest.mark.asyncio
-@pytest.mark.integration
-async def test_save_and_get_persists_job_ids(repository):
+async def test_save_and_get_persists_job_ids(repository, db_session):
     """job_ids deve ser persistido como lista e recuperado corretamente."""
-    job_ids = [UUID.new().__str__(), UUID.new().__str__()]
-    state   = make_state(job_ids=job_ids)
+    job_ids = [str(uuid.uuid4()), str(uuid.uuid4())]
+    state   = await make_state_with_profile(db_session, job_ids=job_ids)
 
     await repository.save(state)
-    loaded = await repository.get(state["session_id"])
+    loaded = await repository.get(uuid.UUID(state["profile_id"]))
 
     assert loaded["job_ids"] == job_ids
 
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_save_and_get_persists_messages(repository):
+async def test_save_and_get_persists_messages(repository, db_session):
     """Histórico de mensagens deve ser persistido e recuperado."""
     messages = [
         {"role": "user",      "content": "quero analisar uma vaga"},
         {"role": "assistant", "content": "Claro! Me informe o job_id."},
     ]
-    state = make_state(messages=messages)
+    state = await make_state_with_profile(db_session, messages=messages)
 
     await repository.save(state)
-    loaded = await repository.get(state["session_id"])
+    loaded = await repository.get(uuid.UUID(state["profile_id"]))
 
     assert loaded["messages"] == messages
 
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_save_and_get_persists_last_analysis(repository):
+async def test_save_and_get_persists_last_analysis(repository, db_session):
     """last_analysis deve ser persistido como JSONB."""
     last_analysis = {
-        "job_id":         UUID.new().__str__(),
+        "job_id":         str(uuid.uuid4()),
         "score":          85.0,
         "recommendation": "prioritize",
     }
-    state = make_state(last_analysis=last_analysis)
+    state = await make_state_with_profile(db_session, last_analysis=last_analysis)
 
     await repository.save(state)
-    loaded = await repository.get(state["session_id"])
+    loaded = await repository.get(uuid.UUID(state["profile_id"]))
 
     assert loaded["last_analysis"] == last_analysis
 
 
+# ── user_id não persiste ──────────────────────────────────────────────────────
+
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_save_and_get_none_profile_id(repository):
-    """profile_id None deve ser persistido e recuperado como None."""
-    state = make_state(profile_id=None)
+async def test_user_id_not_persisted(repository, db_session):
+    """
+    user_id vem do JWT a cada request — não é persistido no banco.
+    Ao carregar o estado, user_id deve ser None.
+    """
+    state = await make_state_with_profile(db_session)
+    assert state["user_id"] is not None  # tem user_id antes de salvar
 
     await repository.save(state)
-    loaded = await repository.get(state["session_id"])
+    loaded = await repository.get(uuid.UUID(state["profile_id"]))
 
-    assert loaded["profile_id"] is None
+    assert loaded["user_id"] is None  # não persiste
 
 
 # ── Upsert ────────────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_save_updates_existing_session(repository):
+async def test_save_updates_existing_session(repository, db_session):
     """Segunda chamada a save() deve atualizar o estado existente."""
-    session_id = UUID.new().__str__()
-    state_v1   = make_state(session_id=session_id, profile_id=None)
+    profile_id = uuid.uuid4()
+    state_v1   = await make_state_with_profile(db_session, profile_id=profile_id)
     await repository.save(state_v1)
 
-    profile_id = UUID.new().__str__()
-    state_v2   = make_state(session_id=session_id, profile_id=profile_id)
+    state_v2 = {
+        **state_v1,
+        "job_ids": [str(uuid.uuid4())],
+    }
     await repository.save(state_v2)
 
-    loaded = await repository.get(session_id)
-    assert loaded["profile_id"] == profile_id
+    loaded = await repository.get(profile_id)
+    assert loaded["job_ids"] == state_v2["job_ids"]
 
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_save_accumulates_messages(repository):
+async def test_save_accumulates_messages(repository, db_session):
     """Mensagens acumuladas em múltiplos saves devem ser preservadas."""
-    session_id = UUID.new().__str__()
+    profile_id = uuid.uuid4()
 
-    state_v1 = make_state(
-        session_id=session_id,
+    state_v1 = await make_state_with_profile(
+        db_session,
+        profile_id=profile_id,
         messages=[{"role": "user", "content": "olá"}],
     )
     await repository.save(state_v1)
 
-    state_v2 = make_state(
-        session_id=session_id,
-        messages=[
+    state_v2 = {
+        **state_v1,
+        "messages": [
             {"role": "user",      "content": "olá"},
             {"role": "assistant", "content": "olá! como posso ajudar?"},
         ],
-    )
+    }
     await repository.save(state_v2)
 
-    loaded = await repository.get(session_id)
+    loaded = await repository.get(profile_id)
     assert len(loaded["messages"]) == 2
 
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_save_updates_job_ids(repository):
+async def test_save_updates_job_ids(repository, db_session):
     """job_ids deve ser atualizado corretamente no upsert."""
-    session_id = UUID.new().__str__()
-    job_1      = UUID.new().__str__()
-    job_2      = UUID.new().__str__()
+    profile_id = uuid.uuid4()
+    job_1      = str(uuid.uuid4())
+    job_2      = str(uuid.uuid4())
 
-    await repository.save(make_state(session_id=session_id, job_ids=[job_1]))
-    await repository.save(make_state(session_id=session_id, job_ids=[job_1, job_2]))
+    state = await make_state_with_profile(db_session, profile_id=profile_id, job_ids=[job_1])
+    await repository.save(state)
 
-    loaded = await repository.get(session_id)
+    await repository.save({**state, "job_ids": [job_1, job_2]})
+
+    loaded = await repository.get(profile_id)
     assert loaded["job_ids"] == [job_1, job_2]
+
+
+# ── Delete ────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_delete_removes_session(repository, db_session):
+    """delete() deve remover a sessão do banco."""
+    state = await make_state_with_profile(db_session)
+    await repository.save(state)
+
+    profile_id = uuid.UUID(state["profile_id"])
+    assert await repository.get(profile_id) is not None
+
+    await repository.delete(profile_id)
+    assert await repository.get(profile_id) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.integration
+async def test_delete_nonexistent_session_is_noop(repository):
+    """delete() com profile_id sem sessão não deve lançar exceção."""
+    await repository.delete(uuid.uuid4())  # não lança exceção
 
 
 # ── Isolamento entre sessões ──────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_sessions_are_isolated(repository):
-    """Sessões diferentes não devem interferir entre si."""
-    profile_1 = UUID.new().__str__()
-    profile_2 = UUID.new().__str__()
-
-    state_1 = make_state(profile_id=profile_1)
-    state_2 = make_state(profile_id=profile_2)
+async def test_sessions_are_isolated(repository, db_session):
+    """Sessões de profiles diferentes não devem interferir entre si."""
+    state_1 = await make_state_with_profile(db_session, job_ids=[str(uuid.uuid4())])
+    state_2 = await make_state_with_profile(db_session, job_ids=[str(uuid.uuid4())])
 
     await repository.save(state_1)
     await repository.save(state_2)
 
-    loaded_1 = await repository.get(state_1["session_id"])
-    loaded_2 = await repository.get(state_2["session_id"])
+    loaded_1 = await repository.get(uuid.UUID(state_1["profile_id"]))
+    loaded_2 = await repository.get(uuid.UUID(state_2["profile_id"]))
 
-    assert loaded_1["profile_id"] == profile_1
-    assert loaded_2["profile_id"] == profile_2
-    assert loaded_1["session_id"] != loaded_2["session_id"]
+    assert loaded_1["profile_id"] != loaded_2["profile_id"]
+    assert loaded_1["job_ids"]    != loaded_2["job_ids"]
 
 
-# ── Estado inicial limpo ──────────────────────────────────────────────────────
+# ── Campos transientes ────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_loaded_state_has_clean_transient_fields(repository):
+async def test_loaded_state_has_clean_transient_fields(repository, db_session):
     """
     Campos transientes (intent, action_result, error) devem ser None
-    ao carregar o estado — não são persistidos entre mensagens.
+    ao carregar — não são persistidos entre mensagens.
     """
-    state = make_state()
+    state = await make_state_with_profile(db_session)
     await repository.save(state)
 
-    loaded = await repository.get(state["session_id"])
+    loaded = await repository.get(uuid.UUID(state["profile_id"]))
 
     assert loaded["intent"]        is None
     assert loaded["action_result"] is None

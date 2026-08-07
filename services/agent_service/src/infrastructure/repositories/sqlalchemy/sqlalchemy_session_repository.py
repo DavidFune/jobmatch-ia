@@ -55,7 +55,7 @@ class SQLAlchemySessionRepository(SessionRepository):
             )
         )
         model = result.scalar_one_or_none()
-        now   = utc_now().isoformat()
+        now   = utc_now()
 
         if model is None:
             model = ChatSessionModel(
