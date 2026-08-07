@@ -27,7 +27,7 @@ from src.domain.value_objects import UUID, Recommendation
 from src.domain.clock import utc_now
 from src.domain.exceptions import AnalysisError, InvalidScoreError
 
-_SEVERITY = ("hig", "medium", "low")
+_SEVERITY = ("high", "medium", "low")
 
 class AnalysisId(UUID):
     "Value Object - identidade de uma Analysis."

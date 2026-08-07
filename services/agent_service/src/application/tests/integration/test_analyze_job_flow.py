@@ -1,6 +1,4 @@
 """
-tests/integration/test_analyze_job_flow.py
-
 Testes de integração — Fluxo completo do agent_service.
 
 O que é testado com ferramentas reais:
@@ -10,14 +8,6 @@ O que é testado com ferramentas reais:
 - SQLAlchemyAnalysisRepository persiste a Analysis no PostgreSQL
 - AnalyzeJobUseCase orquestra tudo e retorna output coerente
 
-Cenários:
-1. Fluxo completo com perfil compatível com a vaga
-2. Score está no intervalo válido (0-100)
-3. Recommendation é derivada corretamente do score
-4. Analysis é persistida no banco
-5. Gaps são uma lista (pode ser vazia para alta compatibilidade)
-6. Busca vetorial retorna chunks relevantes antes do LLM
-
 Pré-requisito:
     docker-compose -f docker-compose.yml -f docker-compose.test.yml up -d \
         postgres-test ollama-test
@@ -25,12 +15,14 @@ Pré-requisito:
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 import pytest_asyncio
 from sqlalchemy import select
 
 from src.application.analyze_job import AnalyzeJobInput, AnalyzeJobUseCase
-from src.domain.analysis import AnalysisId, JobId, ProfileId
+from src.domain.analysis import JobId, ProfileId
 from src.domain.value_objects import Recommendation
 from src.infrastructure.embeddings.ollama_embedding_adapter import OllamaEmbeddingAdapter
 from src.infrastructure.llm.ollama_llm_adapter import OllamaLLMAdapter
@@ -81,19 +73,24 @@ async def use_case(analysis_repository, vector_search, llm_adapter, embedding_ad
 
 
 @pytest_asyncio.fixture
-async def indexed_job_and_profile(db_session, session_factory, embeddings_model):
+async def indexed_job_and_profile(session_factory, embeddings_model):
     """
-    Fixture que prepara Job e Profile indexados com chunks reais no PGVector.
-    Usa session_factory para inserts de setup — isolado da db_session do teste.
+    Prepara Profile e Job indexados com chunks reais no PGVector.
+
+    Ordem de criação:
+        1. profile (user_id = sub simulado do Keycloak)
+        2. job (profile_id FK → profile)
+        3. job_chunks + profile_chunks com embeddings reais
     """
-    job_id     = JobId.new()
     profile_id = ProfileId.new()
+    job_id     = JobId.new()
+    user_id    = uuid.uuid4()  # simula sub do token Keycloak
 
     async with session_factory() as setup_session:
-        await insert_job(setup_session, job_id)
-        await insert_job_chunks(setup_session, job_id, embeddings_model)
-        await insert_profile(setup_session, profile_id)
-        await insert_profile_chunks(setup_session, profile_id, embeddings_model)
+        await insert_profile(setup_session, profile_id.value, user_id)
+        await insert_job(setup_session, job_id.value, profile_id.value)
+        await insert_job_chunks(setup_session, job_id.value, embeddings_model)
+        await insert_profile_chunks(setup_session, profile_id.value, embeddings_model)
 
     return job_id, profile_id
 
@@ -103,10 +100,7 @@ async def indexed_job_and_profile(db_session, session_factory, embeddings_model)
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_analyze_job_returns_valid_output(use_case, indexed_job_and_profile):
-    """
-    Fluxo completo: busca vetorial + LLM + persistência.
-    O output deve conter todos os campos esperados.
-    """
+    """Fluxo completo: busca vetorial + LLM + persistência."""
     job_id, profile_id = indexed_job_and_profile
 
     output = await use_case.execute(AnalyzeJobInput(
@@ -114,10 +108,10 @@ async def test_analyze_job_returns_valid_output(use_case, indexed_job_and_profil
         profile_id=str(profile_id),
     ))
 
-    assert output.analysis_id   != ""
-    assert output.job_id        == str(job_id)
-    assert output.profile_id    == str(profile_id)
-    assert output.score         is not None
+    assert output.analysis_id    != ""
+    assert output.job_id         == str(job_id)
+    assert output.profile_id     == str(profile_id)
+    assert output.score          is not None
     assert output.recommendation != ""
     assert isinstance(output.gaps,    list)
     assert isinstance(output.details, dict)
@@ -126,15 +120,12 @@ async def test_analyze_job_returns_valid_output(use_case, indexed_job_and_profil
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_analyze_job_score_in_valid_range(use_case, indexed_job_and_profile):
-    """
-    Score deve estar no intervalo válido (0-100).
-    Valida que o LLM retornou um valor numérico dentro dos limites do domínio.
-    """
+    """Score deve estar no intervalo válido (0-100)."""
     job_id, profile_id = indexed_job_and_profile
 
     output = await use_case.execute(AnalyzeJobInput(
-        job_id=job_id.__str__(),
-        profile_id=profile_id.__str__(),
+        job_id=str(job_id),
+        profile_id=str(profile_id),
     ))
 
     assert 0.0 <= output.score <= 100.0
@@ -143,10 +134,7 @@ async def test_analyze_job_score_in_valid_range(use_case, indexed_job_and_profil
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_analyze_job_recommendation_matches_score(use_case, indexed_job_and_profile):
-    """
-    Recommendation deve ser derivada corretamente do score.
-    Testa que o domínio aplicou os thresholds corretamente.
-    """
+    """Recommendation deve ser derivada corretamente do score."""
     job_id, profile_id = indexed_job_and_profile
 
     output = await use_case.execute(AnalyzeJobInput(
@@ -163,10 +151,7 @@ async def test_analyze_job_recommendation_matches_score(use_case, indexed_job_an
 async def test_analyze_job_persists_analysis_in_database(
     use_case, indexed_job_and_profile, db_session
 ):
-    """
-    Analysis deve ser persistida no PostgreSQL após a análise.
-    Verifica que o repositório salvou corretamente.
-    """
+    """Analysis deve ser persistida no PostgreSQL após a análise."""
     job_id, profile_id = indexed_job_and_profile
 
     output = await use_case.execute(AnalyzeJobInput(
@@ -178,9 +163,7 @@ async def test_analyze_job_persists_analysis_in_database(
     db_session.expire_all()
 
     result = await db_session.execute(
-        select(AnalysisModel).where(
-            AnalysisModel.id == output.analysis_id
-        )
+        select(AnalysisModel).where(AnalysisModel.id == output.analysis_id)
     )
     analysis = result.scalar_one_or_none()
 
@@ -191,12 +174,10 @@ async def test_analyze_job_persists_analysis_in_database(
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_analyze_job_persisted_analysis_has_correct_job_and_profile(
+async def test_analyze_job_persisted_analysis_has_correct_ids(
     use_case, indexed_job_and_profile, db_session
 ):
-    """
-    Analysis persistida deve referenciar job_id e profile_id corretos.
-    """
+    """Analysis persistida deve referenciar job_id e profile_id corretos."""
     job_id, profile_id = indexed_job_and_profile
 
     output = await use_case.execute(AnalyzeJobInput(
@@ -208,34 +189,26 @@ async def test_analyze_job_persisted_analysis_has_correct_job_and_profile(
     db_session.expire_all()
 
     result = await db_session.execute(
-        select(AnalysisModel).where(
-            AnalysisModel.id == output.analysis_id
-        )
+        select(AnalysisModel).where(AnalysisModel.id == output.analysis_id)
     )
     analysis = result.scalar_one()
 
-    str_job_id = str(analysis.job_id)
-    str_profile_id = str(analysis.profile_id)
-
-    assert str_job_id     == job_id.__str__()
-    assert str_profile_id == profile_id.__str__()
+    assert str(analysis.job_id)     == str(job_id)
+    assert str(analysis.profile_id) == str(profile_id)
 
 
 @pytest.mark.asyncio
 @pytest.mark.integration
 async def test_analyze_job_compatible_profile_scores_high(use_case, indexed_job_and_profile):
     """
-    Perfil compatível com a vaga deve gerar score alto (>= 74).
-    O perfil do conftest foi criado especificamente compatível com a vaga.
-
-    Este é o teste de qualidade do agente — valida que o LLM
-    reconhece a compatibilidade real entre os dados.
+    Perfil compatível com a vaga deve gerar score >= 74.
+    Valida que o LLM reconhece a compatibilidade real entre os dados.
     """
     job_id, profile_id = indexed_job_and_profile
 
     output = await use_case.execute(AnalyzeJobInput(
-        job_id=job_id.__str__(),
-        profile_id=profile_id.__str__(),
+        job_id=str(job_id),
+        profile_id=str(profile_id),
     ))
 
     assert output.score >= 74.0, (
@@ -252,10 +225,7 @@ async def test_analyze_job_compatible_profile_scores_high(use_case, indexed_job_
 async def test_vector_search_returns_relevant_job_chunks(
     vector_search, embedding_adapter, indexed_job_and_profile
 ):
-    """
-    Busca vetorial deve retornar chunks relevantes da vaga.
-    Testa o PGVectorSearchAdapter de forma isolada.
-    """
+    """Busca vetorial deve retornar chunks relevantes da vaga."""
     job_id, _ = indexed_job_and_profile
 
     query_embedding = await embedding_adapter.embed(
@@ -270,7 +240,6 @@ async def test_vector_search_returns_relevant_job_chunks(
 
     assert len(chunks) > 0
     assert all(0.0 <= c.similarity <= 1.0 for c in chunks)
-    # Chunks mais relevantes devem mencionar Python ou AWS
     top_content = chunks[0].content.lower()
     assert any(term in top_content for term in ["python", "aws", "fastapi", "backend"])
 
@@ -280,9 +249,7 @@ async def test_vector_search_returns_relevant_job_chunks(
 async def test_vector_search_returns_relevant_profile_chunks(
     vector_search, embedding_adapter, indexed_job_and_profile
 ):
-    """
-    Busca vetorial deve retornar chunks relevantes do perfil.
-    """
+    """Busca vetorial deve retornar chunks relevantes do perfil."""
     _, profile_id = indexed_job_and_profile
 
     query_embedding = await embedding_adapter.embed(
@@ -304,9 +271,7 @@ async def test_vector_search_returns_relevant_profile_chunks(
 async def test_vector_search_ordered_by_similarity(
     vector_search, embedding_adapter, indexed_job_and_profile
 ):
-    """
-    Chunks retornados devem estar ordenados por similaridade decrescente.
-    """
+    """Chunks retornados devem estar ordenados por similaridade decrescente."""
     job_id, _ = indexed_job_and_profile
 
     query_embedding = await embedding_adapter.embed("Python FastAPI backend")
@@ -325,11 +290,11 @@ async def test_vector_search_ordered_by_similarity(
 
 @pytest.mark.asyncio
 @pytest.mark.integration
-async def test_multiple_analyses_for_same_job_are_independent(
+async def test_multiple_analyses_are_independent(
     use_case, indexed_job_and_profile, db_session
 ):
     """
-    Múltiplas análises do mesmo job/profile devem gerar Analysis independentes.
+    Múltiplas análises do mesmo job/profile geram Analysis independentes.
     Cada chamada persiste uma Analysis nova com ID único.
     """
     job_id, profile_id = indexed_job_and_profile
@@ -343,8 +308,8 @@ async def test_multiple_analyses_for_same_job_are_independent(
     db_session.expire_all()
 
     output_2 = await use_case.execute(AnalyzeJobInput(
-        job_id=job_id.__str__(),
-        profile_id=profile_id.__str__(),
+        job_id=str(job_id),
+        profile_id=str(profile_id),
     ))
 
     assert output_1.analysis_id != output_2.analysis_id
@@ -353,7 +318,9 @@ async def test_multiple_analyses_for_same_job_are_independent(
     db_session.expire_all()
 
     result = await db_session.execute(
-        select(AnalysisModel).where(AnalysisModel.job_id == job_id.__str__())
+        select(AnalysisModel).where(
+            AnalysisModel.job_id == job_id.value
+        )
     )
     analyses = result.scalars().all()
     assert len(analyses) == 2

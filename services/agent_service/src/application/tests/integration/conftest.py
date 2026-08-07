@@ -16,17 +16,17 @@ Pré-requisito:
 from __future__ import annotations
 
 import os
+import uuid
+
 import pytest
 import pytest_asyncio
-import asyncio
 from dotenv import load_dotenv
 from langchain_ollama import OllamaEmbeddings
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from src.domain.value_objects import UUID
-load_dotenv(".env", override=True)
+load_dotenv(".env.test", override=True)
 
 # ── Configuração ──────────────────────────────────────────────────────────────
 
@@ -34,16 +34,10 @@ TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL",
     "postgresql+asyncpg://jobmatch:jobmatch@localhost:5433/jobmatch_test",
 )
-OLLAMA_URL      = os.getenv("OLLAMA_URL",)
-EMBEDDING_MODEL = os.getenv("LOCAL_EMBEDDING_MODEL")
-LLM_MODEL       = os.getenv("LLM_MODEL")
+OLLAMA_URL      = os.getenv("OLLAMA_URL",      "http://localhost:11434")
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "bge-m3:567m")
+LLM_MODEL       = os.getenv("LLM_MODEL",       "gemma3:4b")
 
-@pytest.fixture(scope="session")
-def event_loop():
-    """Create a session-scoped event loop for sharing resources."""
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
 
 # ── Engine e session factory ──────────────────────────────────────────────────
 
@@ -69,8 +63,8 @@ async def db_session(session_factory) -> AsyncSession:
     async with session_factory() as session:
         yield session
         await session.execute(text(
-            "TRUNCATE TABLE analyses, job_chunks, profile_chunks, jobs, profiles "
-            "RESTART IDENTITY CASCADE"
+            "TRUNCATE TABLE analyses, job_chunks, profile_chunks, "
+            "jobs, chat_sessions, profiles RESTART IDENTITY CASCADE"
         ))
         await session.commit()
 
@@ -85,35 +79,52 @@ def embeddings_model():
 
 # ── Setup helpers ─────────────────────────────────────────────────────────────
 
-async def insert_job(session: AsyncSession, job_id: UUID) -> None:
-    """Insere Job mínima para satisfazer FK de job_chunks."""
-    await session.execute(text("""
-        INSERT INTO jobs (id, company, title, original_text, status, created_at, updated_at)
-        VALUES (:id, 'Empresa Teste', 'Engenheiro Backend', 'Texto da vaga', 'indexed', NOW(), NOW())
-        ON CONFLICT (id) DO NOTHING
-    """), {"id": job_id.__str__()})
-    await session.commit()
-
-
-async def insert_profile(session: AsyncSession, profile_id: UUID) -> None:
-    """Insere Profile mínimo para satisfazer FK de profile_chunks."""
-    await session.execute(text("""
-        INSERT INTO profiles (id, current_text, status, created_at, updated_at)
-        VALUES (:id, 'Texto do perfil', 'indexed', NOW(), NOW())
-        ON CONFLICT (id) DO NOTHING
-    """), {"id": profile_id.__str__()})
-    await session.commit()
-
-
-async def insert_job_chunks(
-    session: AsyncSession,
-    job_id: UUID,
-    embeddings_model: OllamaEmbeddings,
+async def insert_profile(
+    session:    AsyncSession,
+    profile_id: uuid.UUID,
+    user_id:    uuid.UUID | None = None,
 ) -> None:
     """
-    Insere chunks reais da vaga com embeddings gerados pelo Ollama.
-    Simula o que o worker_jobs faria após indexar a vaga.
+    Insere Profile mínimo para satisfazer FK de profile_chunks e jobs.
+    user_id = sub do Keycloak (sem FK — referência por valor).
     """
+    await session.execute(text("""
+        INSERT INTO profiles (id, user_id, current_text, status, created_at, updated_at)
+        VALUES (:id, :user_id, 'Texto do perfil', 'indexed', NOW(), NOW())
+        ON CONFLICT (id) DO NOTHING
+    """), {
+        "id":      profile_id,
+        "user_id": user_id or uuid.uuid4(),  # sub do Keycloak simulado
+    })
+    await session.commit()
+
+
+async def insert_job(
+    session:    AsyncSession,
+    job_id:     uuid.UUID,
+    profile_id: uuid.UUID,
+) -> None:
+    """
+    Insere Job mínima para satisfazer FK de job_chunks.
+    profile_id é obrigatório — jobs vinculadas ao profile.
+    """
+    await session.execute(text("""
+        INSERT INTO jobs (id, profile_id, company, title, original_text, status, created_at, updated_at)
+        VALUES (:id, :profile_id, 'Empresa Teste', 'Engenheiro Backend', 'Texto da vaga', 'indexed', NOW(), NOW())
+        ON CONFLICT (id) DO NOTHING
+    """), {
+        "id":         job_id,
+        "profile_id": profile_id,
+    })
+    await session.commit()
+
+# "[" + ",".join(str(x) for x in vector) + "]",
+
+async def insert_job_chunks(
+    session:          AsyncSession,
+    job_id:           uuid.UUID,
+    embeddings_model: OllamaEmbeddings,
+) -> None:
     chunks = [
         ("requirement",    "Python avançado com foco em APIs e backend com FastAPI e SQLAlchemy"),
         ("requirement",    "Experiência com AWS Lambda, SQS, SNS, API Gateway e ECS Fargate"),
@@ -123,28 +134,29 @@ async def insert_job_chunks(
         ("differential",   "Experiência com LangGraph, LangChain ou desenvolvimento de agentes de IA"),
         ("differential",   "Conhecimento em ferramentas de IaC como AWS SAM, CDK ou Terraform"),
     ]
-
-    texts     = [c[1] for c in chunks]
-    vectors   = await embeddings_model.aembed_documents(texts)
+    texts   = [c[1] for c in chunks]
+    vectors = await embeddings_model.aembed_documents(texts)
 
     for (chunk_type, content), vector in zip(chunks, vectors):
+        # Serializa lista para string no formato que o PGVector espera
+
         await session.execute(text("""
             INSERT INTO job_chunks (id, job_id, chunk_type, content, embedding, created_at)
-            VALUES (:id, :job_id, :chunk_type, :content, :embedding, NOW())
+            VALUES (:id, :job_id, :chunk_type, :content, CAST(:embedding AS vector), NOW())
         """), {
-            "id":         UUID.new().__str__(),
-            "job_id":     job_id.__str__(),
+            "id":         uuid.uuid4(),
+            "job_id":     job_id,
             "chunk_type": chunk_type,
             "content":    content,
-            "embedding":  "[" + ",".join(str(x) for x in vector) + "]",
+            "embedding":  "[" + ",".join(str(x) for x in vector) + "]",   # ← string + cast ::vector no SQL
         })
 
     await session.commit()
 
 
 async def insert_profile_chunks(
-    session: AsyncSession,
-    profile_id: UUID,
+    session:          AsyncSession,
+    profile_id:       uuid.UUID,
     embeddings_model: OllamaEmbeddings,
 ) -> None:
     """
@@ -167,13 +179,13 @@ async def insert_profile_chunks(
     for (category, content), vector in zip(chunks, vectors):
         await session.execute(text("""
             INSERT INTO profile_chunks (id, profile_id, category, content, embedding, created_at)
-            VALUES (:id, :profile_id, :category, :content, :embedding, NOW())
+            VALUES (:id, :profile_id, :category, :content, CAST(:embedding AS vector), NOW())
         """), {
-            "id":         UUID.new().__str__(),
-            "profile_id": profile_id.__str__(),
+            "id":         uuid.uuid4(),
+            "profile_id": profile_id,
             "category":   category,
             "content":    content,
-            "embedding":  "[" + ",".join(str(x) for x in vector) + "]",
+            "embedding":  "[" + ",".join(str(x) for x in vector) + "]",   # ← string + cast ::vector no SQL,
         })
 
     await session.commit()
