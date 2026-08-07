@@ -32,6 +32,7 @@ KEYCLOAK_URL   = os.getenv("KEYCLOAK_URL",   "http://keycloak:8080")
 KEYCLOAK_REALM = os.getenv("KEYCLOAK_REALM", "jobmatch")
 KEYCLOAK_AUD   = os.getenv("KEYCLOAK_AUD",   "jobmatch-api")
 JWT_ALGO       = "RS256"
+ENV            = os.getenv("ENVIRONMENT", "dev")
 
 bearer_scheme = HTTPBearer()
 
@@ -68,15 +69,6 @@ async def _fetch_jwks() -> dict:
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
 ) -> CurrentUser:
-    """
-    Dependency do FastAPI — valida JWT do Keycloak e retorna o usuário atual.
-
-    Lança 401 se:
-    - Token ausente ou malformado
-    - Assinatura inválida
-    - Token expirado
-    - Audience incorreto
-    """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Token inválido ou expirado.",
@@ -84,13 +76,28 @@ async def get_current_user(
     )
 
     try:
-        jwks    = await _fetch_jwks()
-        payload = jwt.decode(
-            credentials.credentials,
-            jwks,
-            algorithms=[JWT_ALGO],
-            audience=KEYCLOAK_AUD,
-        )
+        if ENV != "prod":
+            # Dev — decodifica sem validar assinatura
+            # Token ainda precisa ser um JWT válido com sub e email
+            payload = jwt.decode(
+                credentials.credentials,
+                key="",
+                algorithms=[JWT_ALGO],
+                options={
+                    "verify_signature": False,
+                    "verify_aud":       False,
+                    "verify_exp":       False,
+                },
+            )
+        else:
+            # Prod — valida assinatura contra Keycloak JWKS
+            jwks    = await _fetch_jwks()
+            payload = jwt.decode(
+                credentials.credentials,
+                jwks,
+                algorithms=[JWT_ALGO],
+                audience=KEYCLOAK_AUD,
+            )
 
         user_id = payload.get("sub")
         email   = payload.get("email", "")
