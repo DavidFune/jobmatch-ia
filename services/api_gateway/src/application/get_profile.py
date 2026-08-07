@@ -50,14 +50,13 @@ class GetProfileUseCase:
     def __init__(self, profile_repository: ProfileRepository) -> None:
         self._profile_repository = profile_repository
 
-    async def execute(self, user_id: str) -> GetProfileOutput:
+    async def execute(self, user_id: UserId) -> GetProfileOutput:
         """
         Retorna o estado atual do Profile.
 
         Lança ProfileNotFoundError se nenhum perfil foi cadastrado —
         mapeado para HTTP 404 pelo FastAPI router.
         """
-        user_id = UserId.from_string(user_id)
         profile = await self._profile_repository.find_current(user_id)
 
         if profile is None:

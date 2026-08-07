@@ -34,7 +34,7 @@ class DeleteProfileUseCase:
         self._profile_repository = profile_repository
         self._event_publisher    = event_publisher
 
-    async def execute(self, user_id: str) -> DeleteProfileOutput:
+    async def execute(self, user_id: UserId) -> DeleteProfileOutput:
         """
         Remove o Profile e publica ProfileDeleted para limpeza do PGVector.
 
@@ -44,7 +44,6 @@ class DeleteProfileUseCase:
             3. Deleta do banco
             4. Publica ProfileDeleted → worker_profile remove chunks do PGVector
         """
-        user_id = UserId.from_string(user_id)
         profile = await self._profile_repository.find_current(user_id)
 
         if profile is None:

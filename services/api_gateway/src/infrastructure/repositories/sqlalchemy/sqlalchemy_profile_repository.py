@@ -42,7 +42,7 @@ class SQLAlchemyProfileRepository(ProfileRepository):
         """
         return ProfileModel(
             id=profile.id.value,
-            user_id=profile.user_id.value,
+            user_id=profile.user_id.__str__(),
             current_text=profile.current_text,
             status=profile.status.value,
             total_chunks=profile.total_chunks,
