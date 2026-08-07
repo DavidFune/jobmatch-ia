@@ -1,119 +1,44 @@
 """
+Router FastAPI — endpoints de sessão.
 
-Router FastAPI — endpoints de autenticação.
+Registro e login são gerenciados pelo Keycloak.
+O api-gateway só gerencia a sessão do agente.
 
-POST /auth/register  → cadastro de novo usuário
-POST /auth/login     → login e geração de JWT
-DELETE /auth/session → reset de sessão do agente
-GET  /auth/me        → dados do usuário autenticado
+GET    /auth/me      → dados do usuário autenticado (extraídos do JWT)
+DELETE /auth/session → reseta sessão do agente (começa conversa do zero)
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel, EmailStr, Field
+import uuid
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.auth_middleware import CurrentUser, get_current_user
-from src.application.auth.login import LoginInput, LoginUseCase
-from src.application.auth.register import RegisterInput, RegisterUseCase
-from src.application.auth.reset_session import ResetSessionUseCase
 from src.infrastructure.repositories.sqlalchemy.database import get_session
-from src.infrastructure.repositories.sqlalchemy.user_repository import SQLAlchemyUserRepository, UserId
+from src.infrastructure.repositories.sqlalchemy.sqlalchemy_profile_repository import (
+    SQLAlchemyProfileRepository,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 # ── Schemas ───────────────────────────────────────────────────────────────────
 
-class RegisterRequest(BaseModel):
-    email:    EmailStr = Field(..., description="Email válido do usuário")
-    password: str      = Field(..., min_length=8, description="Senha com mínimo 8 caracteres")
-
-
-class RegisterResponse(BaseModel):
-    user_id: str
-    email:   str
-    message: str
-
-
-class LoginRequest(BaseModel):
-    email:    EmailStr
-    password: str
-
-
-class LoginResponse(BaseModel):
-    access_token: str
-    token_type:   str
-    user_id:      str
-    email:        str
-
-
 class MeResponse(BaseModel):
     user_id:    str
     email:      str
     profile_id: str | None = None
-    session_id: str | None = None
 
 
 class ResetSessionResponse(BaseModel):
-    user_id: str
     message: str
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
-
-@router.post(
-    "/register",
-    response_model=RegisterResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Cadastrar novo usuário",
-)
-async def register(
-    body:    RegisterRequest,
-    session: AsyncSession = Depends(get_session),
-) -> RegisterResponse:
-    """
-    Cadastra um novo usuário no sistema.
-    O email é validado automaticamente pelo Pydantic (EmailStr).
-    """
-    use_case = RegisterUseCase(SQLAlchemyUserRepository(session))
-    output   = await use_case.execute(RegisterInput(
-        email=str(body.email),
-        password=body.password,
-    ))
-    return RegisterResponse(
-        user_id=output.user_id,
-        email=output.email,
-        message=output.message,
-    )
-
-
-@router.post(
-    "/login",
-    response_model=LoginResponse,
-    summary="Login e geração de JWT",
-)
-async def login(
-    body:    LoginRequest,
-    session: AsyncSession = Depends(get_session),
-) -> LoginResponse:
-    """
-    Autentica o usuário e retorna um JWT válido por 24 horas.
-    Use o token no header: Authorization: Bearer {token}
-    """
-    use_case = LoginUseCase(SQLAlchemyUserRepository(session))
-    output   = await use_case.execute(LoginInput(
-        email=str(body.email),
-        password=body.password,
-    ))
-    return LoginResponse(
-        access_token=output.access_token,
-        token_type=output.token_type,
-        user_id=output.user_id,
-        email=output.email,
-    )
-
 
 @router.get(
     "/me",
@@ -121,14 +46,17 @@ async def login(
     summary="Dados do usuário autenticado",
 )
 async def me(
-    current_user: CurrentUser = Depends(get_current_user),
+    current_user: CurrentUser             = Depends(get_current_user),
+    session:      AsyncSession            = Depends(get_session),
 ) -> MeResponse:
-    """Retorna os dados do usuário autenticado via JWT."""
+    """Retorna os dados do usuário extraídos do JWT do Keycloak."""
+    repository = SQLAlchemyProfileRepository(session)
+    profile    = await repository.find_by_user_id(uuid.UUID(current_user.user_id))
+
     return MeResponse(
         user_id=current_user.user_id,
         email=current_user.email,
-        profile_id=current_user.profile_id,
-        session_id=current_user.session_id,
+        profile_id=str(profile.id.value) if profile else None,
     )
 
 
@@ -138,17 +66,31 @@ async def me(
     summary="Resetar sessão do agente",
 )
 async def reset_session(
-    current_user: CurrentUser = Depends(get_current_user),
+    current_user: CurrentUser  = Depends(get_current_user),
     session:      AsyncSession = Depends(get_session),
 ) -> ResetSessionResponse:
     """
-    Remove a sessão atual do agente.
+    Remove a sessão do agente vinculada ao perfil do usuário.
     O usuário começa uma nova conversa no próximo acesso ao Gradio.
-    O perfil e as vagas são preservados.
+    Perfil e vagas são preservados — apenas o histórico de chat é removido.
     """
-    use_case = ResetSessionUseCase(SQLAlchemyUserRepository(session))
-    output   = await use_case.execute(UserId.from_string(current_user.user_id))
+    from src.infrastructure.repositories.sqlalchemy.models import ChatSessionModel
+
+    # Busca profile_id do usuário
+    profile_repo = SQLAlchemyProfileRepository(session)
+    profile      = await profile_repo.find_by_user_id(uuid.UUID(current_user.user_id))
+
+    if profile is None:
+        return ResetSessionResponse(message="Nenhuma sessão encontrada.")
+
+    # Deleta chat_session vinculada ao profile
+    await session.execute(
+        delete(ChatSessionModel).where(
+            ChatSessionModel.profile_id == profile.id.value
+        )
+    )
+    await session.commit()
+
     return ResetSessionResponse(
-        user_id=output.user_id,
-        message=output.message,
+        message="Sessão encerrada. Uma nova conversa será iniciada no próximo acesso.",
     )

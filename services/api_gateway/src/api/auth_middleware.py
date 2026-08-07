@@ -1,47 +1,81 @@
 """
-Dependency do FastAPI — extrai e valida JWT das requisições.
+Middleware de autenticação — valida JWT do Keycloak.
 
-Uso nos endpoints protegidos:
-    @router.get("/profile")
-    async def get_profile(current_user: CurrentUser = Depends(get_current_user)):
-        ...
+O Keycloak assina os tokens com RS256 (chave privada).
+O api-gateway valida a assinatura com a chave pública do Keycloak
+via JWKS endpoint — sem query no banco por request.
+
+Fluxo:
+    1. Extrai Bearer token do header Authorization
+    2. Busca chave pública no Keycloak JWKS endpoint (cacheada)
+    3. Valida assinatura e expiração do JWT
+    4. Extrai user_id do claim 'sub'
+    5. Retorna CurrentUser com user_id e email
 """
 
 from __future__ import annotations
 
+import logging
 import os
-import uuid
+from functools import lru_cache
 
+import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
+from jose.exceptions import ExpiredSignatureError
 from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.infrastructure.repositories.sqlalchemy.database import get_session
-from src.infrastructure.repositories.sqlalchemy.user_repository import SQLAlchemyUserRepository, UserId
+logger = logging.getLogger(__name__)
 
-JWT_SECRET = os.getenv("JWT_SECRET")
-JWT_ALGO   = "HS256"
+KEYCLOAK_URL   = os.getenv("KEYCLOAK_URL",   "http://keycloak:8080")
+KEYCLOAK_REALM = os.getenv("KEYCLOAK_REALM", "jobmatch")
+KEYCLOAK_AUD   = os.getenv("KEYCLOAK_AUD",   "jobmatch-api")
+JWT_ALGO       = "RS256"
 
 bearer_scheme = HTTPBearer()
 
 
 class CurrentUser(BaseModel):
-    """Dados do usuário autenticado extraídos do JWT."""
-    user_id:    str
-    email:      str
-    profile_id: str | None = None
-    session_id: str | None = None
+    """Dados do usuário autenticado extraídos do JWT do Keycloak."""
+    user_id: str   # sub do token Keycloak
+    email:   str
+
+
+@lru_cache(maxsize=1)
+def _get_jwks_uri() -> str:
+    return (
+        f"{KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}"
+        f"/.well-known/openid-configuration"
+    )
+
+
+async def _fetch_jwks() -> dict:
+    """
+    Busca as chaves públicas do Keycloak via JWKS endpoint.
+    Em produção, adicionar cache com TTL para não bater no Keycloak a cada request.
+    """
+    async with httpx.AsyncClient() as client:
+        # Busca a URL do JWKS via OpenID configuration
+        config   = await client.get(_get_jwks_uri())
+        jwks_uri = config.json()["jwks_uri"]
+
+        # Busca as chaves públicas
+        jwks = await client.get(jwks_uri)
+        return jwks.json()
 
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-    session:     AsyncSession                 = Depends(get_session),
 ) -> CurrentUser:
     """
-    Dependency do FastAPI — valida JWT e retorna o usuário atual.
-    Lança 401 se token inválido ou expirado.
+    Dependency do FastAPI — valida JWT do Keycloak e retorna o usuário atual.
+
+    Lança 401 se:
+    - Token ausente ou malformado
+    - Assinatura inválida
+    - Token expirado
+    - Audience incorreto
     """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -50,23 +84,28 @@ async def get_current_user(
     )
 
     try:
-        payload  = jwt.decode(credentials.credentials, JWT_SECRET, algorithms=[JWT_ALGO])
-        user_id  = payload.get("sub")
-        if user_id is None:
+        jwks    = await _fetch_jwks()
+        payload = jwt.decode(
+            credentials.credentials,
+            jwks,
+            algorithms=[JWT_ALGO],
+            audience=KEYCLOAK_AUD,
+        )
+
+        user_id = payload.get("sub")
+        email   = payload.get("email", "")
+
+        if not user_id:
             raise credentials_exception
-    except JWTError:
+
+        return CurrentUser(user_id=user_id, email=email)
+
+    except ExpiredSignatureError:
+        logger.warning("Token expirado")
         raise credentials_exception
-
-    # Carrega user do banco para ter profile_id e session_id atualizados
-    repository = SQLAlchemyUserRepository(session)
-    user       = await repository.get_user_context(UserId.from_string(user_id))
-
-    if user is None:
+    except JWTError as e:
+        logger.warning("Token inválido: %s", e)
         raise credentials_exception
-
-    return CurrentUser(
-        user_id=user.id.__str__(),
-        email=user.email,
-        profile_id=user.profile_id.__str__() if user.profile_id else None,
-        session_id=user.session_id.__str__() if user.session_id else None,
-    )
+    except Exception as e:
+        logger.error("Erro ao validar token: %s", e)
+        raise credentials_exception
