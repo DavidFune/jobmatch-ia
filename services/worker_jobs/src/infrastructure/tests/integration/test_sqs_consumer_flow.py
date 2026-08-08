@@ -36,6 +36,7 @@ from src.infrastructure.tests.integration.conftest import (
     TEST_SQS_ENDPOINT,
     TEST_QUEUE_JOBS,
     TEST_GATEWAY_JOBS,
+    insert_profile,
     insert_job,
     publish_job_created,
     publish_job_deleted,
@@ -96,8 +97,12 @@ async def test_consumer_processes_job_created_and_indexes(
     4. Verifica status INDEXED na Fila
     5. Verifica chunks persistidos no PGVector
     """
-    job_id = UUID.new()
-    await insert_job(db_session, job_id)
+    job_id     = UUID.new()
+    profile_id = UUID.new()
+    user_id    = UUID.new()
+    
+    await insert_profile(db_session, user_id, profile_id)
+    await insert_job(db_session, job_id, profile_id)
 
     # Publica evento na fila
     publish_job_created(sqs_client, job_id, JOB_TEXT)

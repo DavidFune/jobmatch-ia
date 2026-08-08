@@ -93,6 +93,7 @@ class SQLAlchemyJobRepository(JobRepository):
         """
         Busca uma Job pelo ID. Retorna None se não encontrada.
         """
+        print("JOB FIND BY ID::",type(job_id))
         result = await self._session.execute(
             select(JobModel).where(
                 JobModel.id == job_id.__str__()

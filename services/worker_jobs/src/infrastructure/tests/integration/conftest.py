@@ -126,16 +126,22 @@ def publish_job_deleted(sqs_client, job_id: UUID) -> None:
         MessageBody=json.dumps(event),
     )
 
-async def insert_job(db_session, job_id: UUID) -> None:
-    """
-    Insere uma Job mínima no banco para satisfazer a FK de job_chunks.
-    Necessário antes de qualquer operação no PGVectorJobChunkRepository.
-    """
-    await db_session.execute(text(f"""
-        INSERT INTO jobs (id, company, title, original_text, status, created_at, updated_at)
-        VALUES ('{job_id.value}', 'Empresa Teste', 'Cargo Teste', 'Texto da vaga', 'queued', NOW(), NOW())
+async def insert_job(db_session, job_id: UUID, profile_id: UUID) -> None:
+    """Insere Job mínima no banco para os testes."""
+    await db_session.execute(text("""
+        INSERT INTO jobs (id, profile_id, company, title, original_text, status, created_at, updated_at)
+        VALUES (:id, :profile_id, 'Empresa Teste', 'Cargo Teste', 'Texto da vaga', 'queued', NOW(), NOW())
         ON CONFLICT (id) DO NOTHING
-    """), {"id": str(job_id.value)})
+    """), {"id": job_id.__str__(), "profile_id": profile_id.__str__()})
+    await db_session.commit()
+
+async def insert_profile(db_session, user_id: UUID, profile_id: UUID) -> None:
+    """Insere Profile mínimo no banco para os testes."""
+    await db_session.execute(text("""
+        INSERT INTO profiles (id, user_id, current_text, status, created_at, updated_at)
+        VALUES (:id, :user_id, 'Texto do perfil', 'queued', NOW(), NOW())
+        ON CONFLICT (id) DO NOTHING
+    """), {"id": profile_id.__str__(), "user_id": user_id.__str__()})
     await db_session.commit()
 
 JOB_TEXT = """

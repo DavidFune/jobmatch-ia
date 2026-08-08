@@ -72,7 +72,7 @@ class CreateJobUseCase:
         # 3. Publicar Domain Event — aciona worker-vagas via SQS
         await self._event_publisher.publish_job_created(
             JobCreated(
-                job_id=str(job.id),
+                job_id=job.id.__str__(),
                 company=job.company,
                 title=job.title,
                 original_text=job.original_text

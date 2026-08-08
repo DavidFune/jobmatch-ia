@@ -27,7 +27,7 @@ from src.domain.events import (
     UnknownEventError,
     deserialize_event,
 )
-from src.application.mark_job_indexed import MarkJobIndexedUseCase
+from src.application.mark_job_indexed import MarkJobIndexedUseCase, JobId
 from src.application.mark_job_error import MarkJobErrorUseCase
 from src.application.mark_profile_indexed import MarkProfileIndexedUseCase
 

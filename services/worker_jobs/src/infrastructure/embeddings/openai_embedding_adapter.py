@@ -1,6 +1,4 @@
 """
-services/worker_jobs/src/infrastructure/embeddings/openai_embedding_adapter.py
-
 Adapter de saída — geração de embeddings via OpenAI (produção).
 
 Modelo: text-embedding-3-small

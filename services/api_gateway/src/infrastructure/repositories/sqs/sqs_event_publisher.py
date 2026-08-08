@@ -74,9 +74,12 @@ class SQSEventPublisher(EventPublisher):
             raise
 
     # ── Catalog Context ───────────────────────────────────────────────────────
-
     async def publish_job_created(self, event: JobCreated) -> None:
-        self._publish(self._queue_jobs_url, serialize_event(event))
+        serialize_job = serialize_event(event)
+
+        logger.info(f"URL{self._queue_jobs_url} \n Evento: {event} serialize_job: {serialize_job}")
+
+        self._publish(self._queue_jobs_url, serialize_job)
 
     async def publish_job_deleted(self, event: JobDeleted) -> None:
         self._publish(self._queue_jobs_url, serialize_event(event))

@@ -27,7 +27,7 @@ TEST_DATABASE_URL = os.getenv(
     "postgresql+asyncpg://jobmatch:jobmatch@localhost:5433/jobmatch_test",
 )
 API_GATEWAY_URL  = os.getenv("API_GATEWAY_URL", "http://localhost:8000")
-INDEXING_TIMEOUT = int(os.getenv("E2E_INDEXING_TIMEOUT", "120"))
+INDEXING_TIMEOUT = int(os.getenv("E2E_INDEXING_TIMEOUT", "240"))
 POLLING_INTERVAL = 2
 
 

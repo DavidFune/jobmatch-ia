@@ -25,7 +25,7 @@ load_dotenv()
 
 from src.infrastructure.repositories.sqlalchemy.database import get_session_factory
 from src.infrastructure.repositories.sqlalchemy.pgvector_profile_chunk_repository import PGVectorProfileChunkRepository
-from src.infrastructure.embeddings.ollama_embedding_adapter import OllamaEmbeddingAdapter
+from src.infrastructure.embeddings.embedding_factory import create_embedding_adapter
 from src.infrastructure.repositories.sqs.sqs_event_publisher import SQSEventPublisher
 from src.application.process_profile import ProcessProfileUseCase
 from src.application.delete_profile_chunks import DeleteProfileChunksUseCase
@@ -48,9 +48,7 @@ async def run() -> None:
     # ── Embedding adapter ─────────────────────────────────────────────────────
     # Dev:  Ollama (bge-m3:567m)
     # Prod: descomenta OpenAIEmbeddingAdapter
-    embedding_adapter = OllamaEmbeddingAdapter()
-    # from infrastructure.embeddings.openai_embedding_adapter import OpenAIEmbeddingAdapter
-    # embedding_adapter = OpenAIEmbeddingAdapter()
+    embedding_adapter = create_embedding_adapter()
 
     # ── SQS ───────────────────────────────────────────────────────────────────
     sqs_endpoint        = os.getenv("SQS_ENDPOINT")

@@ -49,7 +49,6 @@ class OllamaEmbeddingAdapter(EmbeddingPort):
             return chunks
 
         texts = [chunk.content for chunk in chunks]
-
         try:
             # embed_documents aceita lista — batch nativo
             vectors = await self._embeddings.aembed_documents(texts)

@@ -1,10 +1,11 @@
-# infrastructure/embeddings/embedding_factory.py
-
 import os
-from domain.ports.embedding_port import EmbeddingPort
+import logging
+
+from src.domain.ports.embedding_port import EmbeddingPort
 from src.infrastructure.embeddings.ollama_embedding_adapter import OllamaEmbeddingAdapter
 from src.infrastructure.embeddings.openai_embedding_adapter import OpenAIEmbeddingAdapter
 
+logger = logging.getLogger(__name__)
 
 def create_embedding_adapter() -> EmbeddingPort:
     """
@@ -15,6 +16,8 @@ def create_embedding_adapter() -> EmbeddingPort:
 
     if environment == "prod":
         # Descomenta quando OpenAIEmbeddingAdapter for ativado
+        logger.info("OpenAI Embedding Carregado")
         return OpenAIEmbeddingAdapter()
 
+    logger.info("Ollama Embedding Carregado")
     return OllamaEmbeddingAdapter()
