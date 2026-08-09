@@ -13,6 +13,7 @@ from fastapi import FastAPI
 
 load_dotenv()
 
+from src.api.middleware import SanitizeBodyMiddleware
 from src.api.exception_handlers import register_exception_handlers
 from src.api.routers import analyze, chat
 
@@ -40,6 +41,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(SanitizeBodyMiddleware)
 register_exception_handlers(app)
 app.include_router(analyze.router)
 app.include_router(chat.router)
