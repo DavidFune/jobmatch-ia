@@ -154,6 +154,7 @@ class ChatUseCase:
 
         if state is not None:
             logger.info("Sessão restaurada | profile_id=%s", input_data.profile_id)
+            state["token"] = input_data.token
             return state
 
         # Sessão não encontrada mas profile_id existe — foi resetada

@@ -69,21 +69,29 @@ Responda APENAS com o nome da categoria, sem explicação.
 
 Categorias:
 - add_profile:    usuário quer cadastrar ou substituir seu perfil profissional completo
-- append_profile: usuário quer adicionar novas informações ao perfil existente (curso, certificação, experiência nova)
+- append_profile: usuário quer adicionar novas informações ao perfil existente
 - delete_profile: usuário quer apagar o perfil
-- add_job:        usuário quer cadastrar uma nova vaga para análise
-- analyze:        usuário quer analisar a compatibilidade com uma vaga
+- add_job:        usuário fornece o texto/descrição de uma vaga para cadastrar
+- analyze:        usuário quer ver o resultado da análise de compatibilidade com uma vaga já cadastrada
 - status:         usuário quer saber o status do perfil ou de uma vaga
 - unknown:        intenção não se encaixa em nenhuma das categorias acima
 
+Regra importante:
+- Se a mensagem CONTÉM o texto da vaga (empresa, cargo, requisitos) → add_job
+- Se a mensagem PEDE análise de uma vaga já cadastrada → analyze
+
 Exemplos:
-- "quero cadastrar meu perfil" → add_profile
-- "acabei de terminar um bootcamp de AWS, quero adicionar" → append_profile
-- "apague meu perfil" → delete_profile
-- "adicione essa vaga: [texto]" → add_job
-- "analise a vaga que cadastrei" → analyze
-- "meu perfil já foi indexado?" → status
-- "qual o status da vaga 1?" → status
+- "quero cadastrar meu perfil"                                    → add_profile
+- "acabei de terminar um bootcamp de AWS"                         → append_profile
+- "apague meu perfil"                                             → delete_profile
+- "Empresa: TechCorp, Cargo: Backend Python, Requisitos: ..."     → add_job
+- "estou me candidatando para essa vaga: [descrição]"             → add_job
+- "cadastre essa vaga: [descrição]"                               → add_job
+- "adicione essa oportunidade: [descrição]"                       → add_job
+- "analise minha compatibilidade com a vaga que cadastrei"        → analyze
+- "qual meu score para a última vaga?"                            → analyze
+- "meu perfil já foi indexado?"                                   → status
+- "qual o status da vaga?"                                        → status
 
 Mensagem do usuário: {message}
 
