@@ -38,7 +38,8 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class ChatInput:
     profile_id: str | None    # None na primeira interação — ainda sem perfil
-    user_id:    str            # JWT completo — Bearer token para o api-gateway
+    user_id:    str           # user_id recuperado no token
+    token:      str           # JWT completo — Bearer token para o api-gateway
     message:    str
 
 
@@ -137,6 +138,7 @@ class ChatUseCase:
             return AgentState(
                 profile_id=None,
                 user_id=input_data.user_id,
+                token=input_data.token,
                 job_ids=[],
                 last_analysis=None,
                 messages=[],
@@ -162,6 +164,7 @@ class ChatUseCase:
         return AgentState(
             profile_id=input_data.profile_id,
             user_id=input_data.user_id,
+            token=input_data.token,
             job_ids=[],
             last_analysis=None,
             messages=[],

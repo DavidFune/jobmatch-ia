@@ -46,6 +46,7 @@ class CurrentUser(BaseModel):
     user_id:    str
     email:      str
     profile_id: str | None = None  # None se usuário ainda não criou perfil
+    token:      str                # token atual do usuário
 
 
 @lru_cache(maxsize=1)
@@ -125,6 +126,7 @@ async def get_current_user(
             user_id=user_id,
             email=email,
             profile_id=str(profile_id) if profile_id else None,
+            token=credentials.credentials,  # ← JWT completo
         )
 
     except ExpiredSignatureError:

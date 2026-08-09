@@ -6,7 +6,7 @@ as chamadas ao api-gateway. O token vem do AgentState.user_id
 que é o sub do Keycloak injetado a cada turno da conversa.
 
 Os nós do LangGraph chamam essas funções passando o token:
-    result = await create_profile(input_data, token=state["user_id"])
+    result = await create_profile(input_data, token=state["token"])
 """
 
 from __future__ import annotations

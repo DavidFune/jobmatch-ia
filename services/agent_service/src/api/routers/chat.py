@@ -94,6 +94,7 @@ async def chat(
     output = await use_case.execute(ChatInput(
         profile_id=current_user.profile_id,
         user_id=current_user.user_id,
+        token=current_user.token, 
         message=body.message,
     ))
 

@@ -49,7 +49,7 @@ def session_factory(test_engine):
     )
 
 
-@pytest_asyncio.fixture(scope="function", autouse=True)
+@pytest_asyncio.fixture(scope="function", autouse=False)
 async def clean_database(session_factory):
     """Limpa o banco antes e após cada teste E2E."""
     async with session_factory() as session:

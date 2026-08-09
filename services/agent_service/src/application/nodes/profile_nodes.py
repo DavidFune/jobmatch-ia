@@ -63,7 +63,7 @@ async def node_add_profile(state: AgentState) -> AgentState:
     """
     messages     = state.get("messages", [])
     last_message = messages[-1].get("content", "") if messages else ""
-    token        = state.get("user_id", "")  # JWT — Bearer token
+    token        = state.get("token", "")  # JWT — Bearer token
 
     try:
         profile_text = await _extract_text(
@@ -119,7 +119,7 @@ async def node_append_profile(state: AgentState) -> AgentState:
     """
     messages     = state.get("messages", [])
     last_message = messages[-1].get("content", "") if messages else ""
-    token        = state.get("user_id", "")
+    token        = state.get("token", "")
 
     if not state.get("profile_id"):
         return {
@@ -191,7 +191,7 @@ async def node_delete_profile(state: AgentState) -> AgentState:
 
     Chama DELETE /profile e limpa profile_id do estado da sessão.
     """
-    token = state.get("user_id", "")
+    token = state.get("token", "")
 
     if not state.get("profile_id"):
         return {

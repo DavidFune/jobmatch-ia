@@ -68,7 +68,7 @@ async def node_add_job(state: AgentState) -> AgentState:
     """
     messages     = state.get("messages", [])
     last_message = messages[-1].get("content", "") if messages else ""
-    token        = state.get("user_id", "")  # JWT — Bearer token
+    token        = state.get("token", "")  # JWT — Bearer token
 
     try:
         job_info = await _extract_job_info(last_message)
@@ -123,8 +123,8 @@ async def node_status(state: AgentState) -> AgentState:
     Consulta status do perfil e vagas com token JWT.
     """
     job_ids = state.get("job_ids", [])
-    token   = state.get("user_id", "")  # JWT — Bearer token
-
+    token   = state.get("token", "")  # JWT — Bearer token
+    
     status_info: dict = {}
 
     try:

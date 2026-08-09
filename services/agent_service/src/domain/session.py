@@ -29,6 +29,7 @@ class AgentState(TypedDict):
     """
     profile_id:    str | None
     user_id:       str | None
+    token:         str | None
     job_ids:       list[str]
     last_analysis: dict | None
     messages:      list[dict]

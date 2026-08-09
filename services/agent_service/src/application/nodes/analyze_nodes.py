@@ -63,7 +63,7 @@ async def node_analyze(
     last_message = messages[-1].get("content", "") if messages else ""
     job_ids      = state.get("job_ids", [])
     profile_id   = state.get("profile_id")
-    token        = state.get("user_id", "")  # JWT — Bearer token
+    token        = state.get("token", "")  # JWT — Bearer token
 
     # ── Valida pré-condições ──────────────────────────────────────────────────
 
