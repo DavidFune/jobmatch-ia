@@ -95,8 +95,6 @@ class ChatUseCase:
         graph        = build_agent_graph(session=self._db_session)
         result_state = await graph.ainvoke(state)
 
-        print(result_state)
-
         # 5. Persiste estado se há profile_id (pode ter sido criado pelo grafo)
         result_profile_id = result_state.get("profile_id")
         if result_profile_id:

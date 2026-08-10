@@ -34,20 +34,32 @@ Novo conteúdo:"""
 
 # ── Prompts de extração - (jobs nodes) ───────────────────────────────────────────────────────
 
-_EXTRACT_JOB_PROMPT = """Você é um assistente especializado em carreiras.
-O usuário quer cadastrar uma vaga de emprego para análise de compatibilidade.
+_EXTRACT_JOB_PROMPT = """Você é um especialista em análise de vagas de emprego.
+Sua tarefa é extrair informações estruturadas de uma descrição de vaga, independente do formato — pode ser um texto colado de um site, LinkedIn, email ou mensagem informal.
 
 Mensagem do usuário:
 {message}
 
-Extraia as informações da vaga e retorne APENAS um JSON válido no formato:
-{{
-  "company": "nome da empresa (use 'Não informado' se não mencionado)",
-  "title":   "título da vaga (use 'Não informado' se não mencionado)",
-  "text":    "descrição completa da vaga"
-}}
+Instruções de extração:
 
-Não inclua explicações, apenas o JSON.
+**company**: Nome da empresa que está contratando.
+- Procure no início do texto, em frases como "Junte-se à X", "Na empresa X", "A X está buscando", "Somos a X"
+- Pode aparecer como nome de marca, sigla ou razão social
+- Se houver fusão ou grupo, use o nome principal como aparece no texto
+- Se não encontrar, use "Não informado"
+
+**title**: Título exato do cargo/posição.
+- Procure após palavras como "posição", "vaga", "cargo", "buscamos um(a)", "oportunidade para"
+- Mantenha o nível de senioridade (Sênior, Pleno, Júnior) se mencionado
+- Se não encontrar, use "Não informado"
+
+**text**: Descrição completa e limpa da vaga.
+- Inclua: responsabilidades, requisitos obrigatórios, diferenciais/desejáveis
+- Exclua: apresentação institucional da empresa, cultura, benefícios, frases motivacionais
+- Foco no que o candidato precisa saber sobre o trabalho em si
+
+Retorne APENAS um JSON válido, sem explicações, sem markdown, sem blocos de código:
+{{"company": "...", "title": "...", "text": "..."}}
 
 JSON:"""
 
