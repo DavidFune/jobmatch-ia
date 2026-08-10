@@ -1,10 +1,9 @@
 # infra/keycloak/docker-compose.keycloak.yml
 #
-# Keycloak 26.7.1
+# Keycloak 26.7.1 + Mailpit (SMTP dev)
 #
-# Comunicação via rede local (não via Docker network) —
-# compatível com ambientes de produção onde a comunicação
-# ocorre via VPC/DNS interno.
+# Comunicação via rede local (network_mode: host) —
+# compatível com produção via VPC/DNS interno.
 #
 # Pré-requisito:
 #   1. PostgreSQL rodando e acessível via ${POSTGRES_HOST}:${POSTGRES_PORT}
@@ -14,33 +13,61 @@
 #
 # Uso:
 #   docker-compose -f infra/keycloak/docker-compose.keycloak.yml --env-file .env up -d
+#
+# Interfaces:
+#   Keycloak admin:  http://localhost:8080
+#   Mailpit web UI:  http://localhost:8025  (captura todos os emails em dev)
 
 services:
+
+  # ── Mailpit — SMTP fake para dev ──────────────────────────────────────────
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: jobmatch-mailpit
+    network_mode: host
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY:      "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE:  "true"
+      MP_UI_BIND_ADDR:              "0.0.0.0:${MAILPIT_UI_PORT:-8025}"
+      MP_SMTP_BIND_ADDR:            "0.0.0.0:${MAILPIT_SMTP_PORT:-1025}"
+    restart: unless-stopped
+
+  # ── Keycloak ───────────────────────────────────────────────────────────────
   keycloak:
     image: quay.io/keycloak/keycloak:${KC_VERSION:-26.7.1}
     container_name: ${KC_CONTAINER_NAME:-jobmatch-keycloak}
     command: start-dev --import-realm
-    network_mode: host   # ← comunica via rede local, não via Docker network
+    network_mode: host
+    depends_on:
+      - mailpit
     environment:
-      # ── Admin ─────────────────────────────────────────────────────────────
+      # ── Admin ───────────────────────────────────────────────────────────────
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN_USER}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}
 
-      # ── Banco de dados ─────────────────────────────────────────────────────
-      # Acessa o PostgreSQL via rede local — mesmo padrão de produção (VPC)
+      # ── Banco de dados ───────────────────────────────────────────────────────
       KC_DB:          postgres
       KC_DB_URL:      jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT:-5432}/${KC_DB_DATABASE}
       KC_DB_USERNAME: ${POSTGRES_USER}
       KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
 
-      # ── HTTP ───────────────────────────────────────────────────────────────
+      # ── HTTP ─────────────────────────────────────────────────────────────────
       KC_HTTP_PORT:             ${KC_HTTP_PORT:-8080}
       KC_HOSTNAME:              ${KC_HOSTNAME:-localhost}
       KC_HOSTNAME_STRICT:       "false"
       KC_HOSTNAME_STRICT_HTTPS: "false"
       KC_HTTP_ENABLED:          "true"
 
-      # ── Log ────────────────────────────────────────────────────────────────
+      # ── SMTP — aponta para Mailpit em dev, SES/SendGrid em prod ─────────────
+      KC_SMTP_HOST:     ${SMTP_HOST:-localhost}
+      KC_SMTP_PORT:     ${SMTP_PORT:-1025}
+      KC_SMTP_FROM:     ${SMTP_FROM:-noreply@jobmatch.ai}
+      KC_SMTP_USER:     ${SMTP_USER:-}
+      KC_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      KC_SMTP_SSL:      ${SMTP_SSL:-false}
+      KC_SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+
+      # ── Log ──────────────────────────────────────────────────────────────────
       KC_LOG_LEVEL: ${KC_LOG_LEVEL:-INFO}
 
     volumes:

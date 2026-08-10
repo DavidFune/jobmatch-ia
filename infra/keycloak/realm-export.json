@@ -4,12 +4,32 @@
   "displayName": "JobMatch AI",
   "displayNameHtml": "<strong>JobMatch AI</strong>",
   "sslRequired": "none",
+
   "registrationAllowed": true,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": true,
   "editUsernameAllowed": false,
+  "verifyEmail": true,
+
   "accessTokenLifespan": 86400,
+  "ssoSessionIdleTimeout": 86400,
+  "ssoSessionMaxLifespan": 604800,
+
+  "smtpServer": {
+    "host": "${env.KC_SMTP_HOST}",
+    "port": "${env.KC_SMTP_PORT}",
+    "from": "${env.KC_SMTP_FROM}",
+    "fromDisplayName": "JobMatch AI",
+    "replyTo": "${env.KC_SMTP_FROM}",
+    "replyToDisplayName": "JobMatch AI",
+    "envelopeFrom": "",
+    "ssl": "${env.KC_SMTP_SSL}",
+    "starttls": "${env.KC_SMTP_STARTTLS}",
+    "auth": "false",
+    "user": "${env.KC_SMTP_USER}",
+    "password": "${env.KC_SMTP_PASSWORD}"
+  },
 
   "clients": [
     {
@@ -38,7 +58,7 @@
     {
       "clientId": "jobmatch-api",
       "name": "JobMatch API",
-      "description": "Cliente confidencial para api-gateway e agent-service validarem tokens",
+      "description": "Cliente bearer-only — api-gateway e agent-service validam tokens",
       "enabled": true,
       "publicClient": false,
       "bearerOnly": true,
@@ -56,6 +76,25 @@
   },
 
   "defaultRoles": ["user"],
+
+  "requiredActions": [
+    {
+      "alias": "VERIFY_EMAIL",
+      "name": "Verify Email",
+      "providerId": "VERIFY_EMAIL",
+      "enabled": true,
+      "defaultAction": true,
+      "priority": 50
+    },
+    {
+      "alias": "UPDATE_PASSWORD",
+      "name": "Update Password",
+      "providerId": "UPDATE_PASSWORD",
+      "enabled": true,
+      "defaultAction": false,
+      "priority": 30
+    }
+  ],
 
   "users": [
     {
