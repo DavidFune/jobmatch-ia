@@ -14,3 +14,6 @@ AGENT_SERVICE_URL = os.getenv("AGENT_SERVICE_URL", "http://localhost:8001").rstr
 JWT_SECRET        = os.getenv("JWT_SECRET", "dev-secret")
 GRADIO_HOST       = os.getenv("GRADIO_HOST", "0.0.0.0")
 GRADIO_PORT       = int(os.getenv("GRADIO_PORT", "7860"))
+KEYCLOAK_URL      = os.getenv("KEYCLOAK_URL")
+KEYCLOAK_REALM    = os.getenv("KEYCLOAK_REALM")  
+LOGIN_PAGE_URL    = os.getenv("LOGIN_PAGE_URL")  

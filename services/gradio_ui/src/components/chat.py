@@ -1,10 +1,13 @@
 """
-services/gradio_ui/src/components/chat.py
-
 Componente principal de chat — gr.Blocks.
 Compatível com Gradio 6.x.
 
-on_load restaura apenas dados do sidebar — sem mensagens.
+Autenticação tratada pelo AuthMiddleware no FastAPI —
+o Gradio só é acessado por usuários já autenticados.
+
+on_load:
+    - Dev:  gera JWT local
+    - Prod: lê token do cookie access_token via gr.Request
 """
 
 from __future__ import annotations
@@ -14,8 +17,9 @@ import logging
 import gradio as gr
 
 from src.api.agent_client import get_session, send_message
-from src.auth.jwt_helper import generate_token
+from src.auth.jwt_helper import generate_dev_token, get_keycloak_logout_url
 from src.components.sidebar import build_sidebar, update_sidebar
+from src.config import ENVIRONMENT
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +49,12 @@ def build_chat() -> gr.Blocks:
                     "- Peça análise de compatibilidade\n"
                 )
 
+                if ENVIRONMENT == "prod":
+                    logout_url = get_keycloak_logout_url()
+                    gr.HTML(f'<a href="{logout_url}" style="display:block;text-align:center;'
+                            f'padding:8px;background:#ef4444;color:white;border-radius:6px;'
+                            f'text-decoration:none;font-size:14px;">🚪 Sair</a>')
+
             # ── Chat ──────────────────────────────────────────────────────────
             with gr.Column(scale=4):
                 chatbot = gr.Chatbot(
@@ -66,20 +76,33 @@ def build_chat() -> gr.Blocks:
 
         # ── Handlers ──────────────────────────────────────────────────────────
 
-        async def on_load():
+        async def on_load(request: gr.Request):
             """
             Carrega sessão ao iniciar o Gradio.
-            Restaura apenas dados do sidebar — sem histórico de mensagens.
 
-            Dev: substitua user_id pelo id do banco após primeira interação.
-            Prod: JWT virá do Keycloak (Fase 7).
+            O AuthMiddleware já garantiu que o usuário está autenticado.
+            Aqui apenas recuperamos o token e restauramos o sidebar.
+
+            Dev:  gera token local (user_id fixo ou novo UUID)
+            Prod: lê token do cookie access_token setado pelo AuthMiddleware
             """
-            #user_id = None
-            user_id = "720468ed-f7ec-4a98-8bc7-f5e528dc8af9" # user_id = None
+            if ENVIRONMENT == "prod":
+                # Token no cookie — setado pelo AuthMiddleware no redirect do login
+                token = request.headers.get("cookie", "")
+                token = next(
+                    (c.split("=", 1)[1] for c in token.split("; ")
+                     if c.startswith("access_token=")),
+                    None,
+                )
+                logger.info("Token recuperado do cookie")
+            else:
+                # Dev — token local
+                user_id = None
+                # user_id = "720468ed-f7ec-4a98-8bc7-f5e528dc8af9"
+                token = generate_dev_token(user_id=user_id)
+                logger.info("Dev | token gerado | user_id=%s", user_id or "novo")
 
-            token = generate_token(user_id=user_id)
-            logger.info("Sessão iniciada | user_id=%s", user_id or "novo")
-
+            # Restaura dados do sidebar
             try:
                 session = await get_session(token)
             except Exception as e:
@@ -91,15 +114,12 @@ def build_chat() -> gr.Blocks:
             has_analysis = session.get("has_analysis", False)
 
             logger.info(
-                "Sidebar restaurado | profile_id=%s jobs=%d has_analysis=%s",
-                profile_id, job_count, has_analysis,
+                "Sidebar restaurado | profile_id=%s jobs=%d",
+                profile_id, job_count,
             )
 
             return (
-                token,
-                profile_id,
-                job_count,
-                has_analysis,
+                token, profile_id, job_count, has_analysis,
                 *update_sidebar(profile_id, job_count, has_analysis),
             )
 
@@ -119,9 +139,8 @@ def build_chat() -> gr.Blocks:
                 )
 
             if not token:
-                token = generate_token()
+                token = generate_dev_token()
 
-            # Formato correto para Gradio 5+/6+: Lista de dicionários com 'role' e 'content'
             history = history + [{"role": "user", "content": message}]
 
             try:
@@ -139,16 +158,11 @@ def build_chat() -> gr.Blocks:
                     "Verifique se o serviço está disponível e tente novamente."
                 )
 
-            # Adiciona a resposta do assistente ao histórico
             history = history + [{"role": "assistant", "content": agent_response}]
 
             return (
-                history,
-                "",
-                token,
-                profile_id,
-                job_count,
-                has_analysis,
+                history, "",
+                token, profile_id, job_count, has_analysis,
                 *update_sidebar(profile_id, job_count, has_analysis),
             )
 
@@ -156,6 +170,7 @@ def build_chat() -> gr.Blocks:
 
         demo.load(
             fn=on_load,
+            inputs=None,
             outputs=[
                 state_token, state_profile_id, state_job_count, state_has_analysis,
                 status_perfil, status_vagas, status_analise,

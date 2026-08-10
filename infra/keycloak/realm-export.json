@@ -40,19 +40,19 @@
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
-      "rootUrl": "http://localhost:7860",
-      "baseUrl": "http://localhost:7860",
+      "rootUrl": "http://localhost:8002",
+      "baseUrl": "http://localhost:8002",
       "redirectUris": [
-        "http://localhost:7860/*",
+        "http://localhost:8002/*",
         "http://localhost:8000/*"
       ],
       "webOrigins": [
-        "http://localhost:7860",
+        "http://localhost:8002",
         "http://localhost:8000"
       ],
       "protocol": "openid-connect",
       "attributes": {
-        "post.logout.redirect.uris": "http://localhost:7860/*"
+        "post.logout.redirect.uris": "http://localhost:8002/*"
       }
     },
     {
