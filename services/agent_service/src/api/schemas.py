@@ -4,8 +4,32 @@ DTOs de entrada e saída da API do agent_service — Pydantic v2.
 
 from __future__ import annotations
 
+import base64
 from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+# ── /chat ───────────────────────────────────────────────────────────────────
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1)
+
+    @field_validator("message", mode="before")
+    @classmethod
+    def decode_base64(cls, v: str) -> str:
+        if not isinstance(v, str):
+            return v
+        try:
+            return base64.b64decode(v.encode()).decode("utf-8")
+        except Exception as e:
+            raise ValueError("O campo 'message' deve ser encodado em Base64.") from e
+
+
+class ChatResponse(BaseModel):
+    profile_id:   str | None = None
+    response:     str
+    intent:       str | None = None
+    job_count:    int        = 0
+    has_analysis: bool       = False
 
 # ── Request ───────────────────────────────────────────────────────────────────
 
@@ -41,35 +65,12 @@ class AnalyzeJobResponse(BaseModel):
     gaps:           list[GapResponse]
     details:        dict
 
-# ── Chat schemas ──────────────────────────────────────────────────────────────
- 
-class ChatRequest(BaseModel):
-    """
-    Corpo da requisição POST /agent/chat.
-    O Gradio gera um session_id UUID por conversa e reutiliza em todos os turnos.
-    """
-    session_id: str = Field(
-        ...,
-        description="ID único da sessão — gerado pelo Gradio na primeira mensagem"
-    )
-    message: str = Field(
-        ...,
-        min_length=1,
-        description="Mensagem do usuário em linguagem natural",
-    )
- 
- 
-class ChatResponse(BaseModel):
-    """
-    Resposta de POST /agent/chat.
-    Inclui a resposta do agente + metadados da sessão para o Gradio atualizar o estado.
-    """
-    session_id:   str
-    response:     str
-    intent:       str | None = None   # intenção classificada — útil para debug
-    profile_id:   str | None = None   # UUID do perfil atual da sessão
-    job_count:    int        = 0      # número de vagas cadastradas na sessão
-    has_analysis: bool       = False  # se há análise disponível para follow-up
+# ── /session ──────────────────────────────────────────────────────────────────
+class SessionResponse(BaseModel):
+    """Dados mínimos para preencher o sidebar do Gradio."""
+    profile_id:   str | None = None
+    job_count:    int        = 0
+    has_analysis: bool       = False
 
 # ── Error ─────────────────────────────────────────────────────────────────────
 

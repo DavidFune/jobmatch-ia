@@ -1,6 +1,10 @@
 """
-Componente principal de chat — gr.Blocks com ChatInterface.
+services/gradio_ui/src/components/chat.py
+
+Componente principal de chat — gr.Blocks.
 Compatível com Gradio 6.x.
+
+on_load restaura apenas dados do sidebar — sem mensagens.
 """
 
 from __future__ import annotations
@@ -9,7 +13,7 @@ import logging
 
 import gradio as gr
 
-from src.api.agent_client import send_message
+from src.api.agent_client import get_session, send_message
 from src.auth.jwt_helper import generate_token
 from src.components.sidebar import build_sidebar, update_sidebar
 
@@ -17,20 +21,6 @@ logger = logging.getLogger(__name__)
 
 
 def build_chat() -> gr.Blocks:
-    """
-    Constrói a interface completa do JobMatch AI.
-
-    Layout:
-    ┌─────────────────────────────────────────────────────┐
-    │  🎯 JobMatch AI                                     │
-    ├──────────────┬──────────────────────────────────────┤
-    │ Sessão       │  Chat                                │
-    │              │  [histórico de mensagens]            │
-    │ Perfil: ✅   │                                      │
-    │ Vagas: 2     │  ──────────────────────────────────  │
-    │ Análise: ✅  │  [ Digite sua mensagem...      ] ▶  │
-    └──────────────┴──────────────────────────────────────┘
-    """
     with gr.Blocks() as demo:
 
         gr.Markdown("# 🎯 JobMatch AI\nSeu assistente inteligente de carreira")
@@ -76,12 +66,42 @@ def build_chat() -> gr.Blocks:
 
         # ── Handlers ──────────────────────────────────────────────────────────
 
-        async def on_load() -> str:
-            """Gera token JWT no carregamento da página."""
-            user_id="720468ed-f7ec-4a98-8bc7-f5e528dc8af9"
-            token = generate_token(user_id)
-            logger.info(f"Sessão iniciada | token gerado - Usuário: {user_id}")
-            return token
+        async def on_load():
+            """
+            Carrega sessão ao iniciar o Gradio.
+            Restaura apenas dados do sidebar — sem histórico de mensagens.
+
+            Dev: substitua user_id pelo id do banco após primeira interação.
+            Prod: JWT virá do Keycloak (Fase 7).
+            """
+            #user_id = None
+            user_id = "f077f1fb-011a-448f-81dc-b3059a667f78"  # ← cole após primeiro acesso
+
+            token = generate_token(user_id=user_id)
+            logger.info("Sessão iniciada | user_id=%s", user_id or "novo")
+
+            try:
+                session = await get_session(token)
+            except Exception as e:
+                logger.warning("Não foi possível restaurar sessão: %s", e)
+                session = {}
+
+            profile_id   = session.get("profile_id")
+            job_count    = session.get("job_count",    0)
+            has_analysis = session.get("has_analysis", False)
+
+            logger.info(
+                "Sidebar restaurado | profile_id=%s jobs=%d has_analysis=%s",
+                profile_id, job_count, has_analysis,
+            )
+
+            return (
+                token,
+                profile_id,
+                job_count,
+                has_analysis,
+                *update_sidebar(profile_id, job_count, has_analysis),
+            )
 
         async def on_submit(
             message:      str,
@@ -91,7 +111,6 @@ def build_chat() -> gr.Blocks:
             job_count:    int,
             has_analysis: bool,
         ) -> tuple:
-            """Processa mensagem do usuário e atualiza a interface."""
             if not message.strip():
                 return (
                     history, "",
@@ -102,7 +121,6 @@ def build_chat() -> gr.Blocks:
             if not token:
                 token = generate_token()
 
-            # Adiciona mensagem do usuário ao histórico
             history = history + [[message, None]]
 
             try:
@@ -120,7 +138,6 @@ def build_chat() -> gr.Blocks:
                     "Verifique se o serviço está disponível e tente novamente."
                 )
 
-            # Preenche resposta do assistente
             history[-1][1] = agent_response
 
             return (
@@ -135,7 +152,13 @@ def build_chat() -> gr.Blocks:
 
         # ── Bindings ──────────────────────────────────────────────────────────
 
-        demo.load(fn=on_load, outputs=[state_token])
+        demo.load(
+            fn=on_load,
+            outputs=[
+                state_token, state_profile_id, state_job_count, state_has_analysis,
+                status_perfil, status_vagas, status_analise,
+            ],
+        )
 
         send_btn.click(
             fn=on_submit,

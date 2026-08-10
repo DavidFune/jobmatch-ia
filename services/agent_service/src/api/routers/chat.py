@@ -9,12 +9,12 @@ POST /agent/chat
 
 from __future__ import annotations
 
-import base64
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
+from src.domain.analysis import ProfileId
+from src.api.schemas import ChatResponse, ChatRequest, SessionResponse
 from src.api.auth_middleware import CurrentUser, get_current_user
 from src.application.chat import ChatInput, ChatOutput, ChatUseCase
 from src.infrastructure.repositories.sqlalchemy.database import get_session
@@ -23,30 +23,6 @@ from src.infrastructure.repositories.sqlalchemy.sqlalchemy_session_repository im
 )
 
 router = APIRouter(prefix="/agent", tags=["agent"])
-
-
-# ── Schemas ───────────────────────────────────────────────────────────────────
-
-class ChatRequest(BaseModel):
-    message: str = Field(..., min_length=1)
-
-    @field_validator("message", mode="before")
-    @classmethod
-    def decode_base64(cls, v: str) -> str:
-        if not isinstance(v, str):
-            return v
-        try:
-            return base64.b64decode(v.encode()).decode("utf-8")
-        except Exception as e:
-            raise ValueError("O campo 'message' deve ser encodado em Base64.") from e
-
-
-class ChatResponse(BaseModel):
-    profile_id:   str | None = None
-    response:     str
-    intent:       str | None = None
-    job_count:    int        = 0
-    has_analysis: bool       = False
 
 
 # ── Endpoint ──────────────────────────────────────────────────────────────────
@@ -92,4 +68,33 @@ async def chat(
         intent=output.intent,
         job_count=output.job_count,
         has_analysis=output.has_analysis,
+    )
+
+@router.get(
+    "/session",
+    response_model=SessionResponse,
+    status_code=200,
+    summary="Recuperar dados da sessão para o sidebar",
+)
+async def get_agent_session(
+    current_user: CurrentUser = Depends(get_current_user),
+    session:      AsyncSession = Depends(get_session),
+) -> SessionResponse:
+    """
+    Retorna apenas os dados necessários para preencher o sidebar do Gradio.
+    Chamado no on_load quando o usuário retorna ao sistema.
+    """
+    if not current_user.profile_id:
+        return SessionResponse()
+ 
+    repository = SQLAlchemySessionRepository(session)
+    state      = await repository.get(ProfileId.from_string(current_user.profile_id))
+ 
+    if state is None:
+        return SessionResponse(profile_id=current_user.profile_id)
+ 
+    return SessionResponse(
+        profile_id=current_user.profile_id,
+        job_count=len(state.get("job_ids", [])),
+        has_analysis=state.get("last_analysis") is not None,
     )

@@ -1,6 +1,4 @@
 """
-services/gradio_ui/src/main.py
-
 Ponto de entrada do Gradio UI — JobMatch AI.
 Compatível com Gradio 6.x — theme e css passados no launch().
 """

@@ -98,7 +98,7 @@ class SQLAlchemyProfileRepository(ProfileRepository):
         model = result.scalar_one_or_none()
         return self._to_domain(model) if model else None
 
-    async def find_by_user_id(self, user_id: UserId, profile_id: ProfileId) -> Profile | None:
+    async def find_by_user_id(self, user_id: UserId) -> Profile | None:
         """
         Busca um Profile pelo ID. Retorna None se não encontrado.
         Preparado para evolução multi-usuário.
@@ -106,14 +106,13 @@ class SQLAlchemyProfileRepository(ProfileRepository):
         try:
             result = await self._session.execute(
                 select(ProfileModel).where(
-                    ProfileModel.id == profile_id.__str__(),
                     ProfileModel.user_id == user_id.__str__(),
                 )
             )
             model = result.scalar_one_or_none()
             return self._to_domain(model) if model else None
         except Exception as e:
-            logger.error("Falha ao buscar profile no banco - profile_is=%s", profile_id.__str__())
+            logger.error("Falha ao buscar profile no banco - user_id=%s", user_id.__str__())
 
     async def find_by_id(self, profile_id: ProfileId) -> Profile | None:
         """

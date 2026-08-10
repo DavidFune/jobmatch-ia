@@ -27,7 +27,7 @@ class SQLAlchemySessionRepository(SessionRepository):
         """Carrega estado da sessão pelo profile_id."""
         result = await self._session.execute(
             select(ChatSessionModel).where(
-                ChatSessionModel.profile_id == profile_id
+                ChatSessionModel.profile_id == profile_id.__str__()
             )
         )
         model = result.scalar_one_or_none()
