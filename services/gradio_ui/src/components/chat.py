@@ -75,7 +75,7 @@ def build_chat() -> gr.Blocks:
             Prod: JWT virá do Keycloak (Fase 7).
             """
             #user_id = None
-            user_id = "f077f1fb-011a-448f-81dc-b3059a667f78"  # ← cole após primeiro acesso
+            user_id = "720468ed-f7ec-4a98-8bc7-f5e528dc8af9" # user_id = None
 
             token = generate_token(user_id=user_id)
             logger.info("Sessão iniciada | user_id=%s", user_id or "novo")
@@ -105,7 +105,7 @@ def build_chat() -> gr.Blocks:
 
         async def on_submit(
             message:      str,
-            history:      list,
+            history:      list[dict[str, str]],
             token:        str | None,
             profile_id:   str | None,
             job_count:    int,
@@ -121,7 +121,8 @@ def build_chat() -> gr.Blocks:
             if not token:
                 token = generate_token()
 
-            history = history + [[message, None]]
+            # Formato correto para Gradio 5+/6+: Lista de dicionários com 'role' e 'content'
+            history = history + [{"role": "user", "content": message}]
 
             try:
                 result = await send_message(message=message, token=token)
@@ -138,7 +139,8 @@ def build_chat() -> gr.Blocks:
                     "Verifique se o serviço está disponível e tente novamente."
                 )
 
-            history[-1][1] = agent_response
+            # Adiciona a resposta do assistente ao histórico
+            history = history + [{"role": "assistant", "content": agent_response}]
 
             return (
                 history,
