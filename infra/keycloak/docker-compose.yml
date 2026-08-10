@@ -1,0 +1,56 @@
+# infra/keycloak/docker-compose.keycloak.yml
+#
+# Keycloak 26.7.1
+#
+# Comunicação via rede local (não via Docker network) —
+# compatível com ambientes de produção onde a comunicação
+# ocorre via VPC/DNS interno.
+#
+# Pré-requisito:
+#   1. PostgreSQL rodando e acessível via ${POSTGRES_HOST}:${POSTGRES_PORT}
+#   2. Database keycloak criado:
+#      psql -h ${POSTGRES_HOST} -U ${POSTGRES_USER} -c "CREATE DATABASE ${KC_DB_DATABASE};"
+#   3. Copiar .env.example para .env e preencher as variáveis
+#
+# Uso:
+#   docker-compose -f infra/keycloak/docker-compose.keycloak.yml --env-file .env up -d
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:${KC_VERSION:-26.7.1}
+    container_name: ${KC_CONTAINER_NAME:-jobmatch-keycloak}
+    command: start-dev --import-realm
+    network_mode: host   # ← comunica via rede local, não via Docker network
+    environment:
+      # ── Admin ─────────────────────────────────────────────────────────────
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN_USER}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}
+
+      # ── Banco de dados ─────────────────────────────────────────────────────
+      # Acessa o PostgreSQL via rede local — mesmo padrão de produção (VPC)
+      KC_DB:          postgres
+      KC_DB_URL:      jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT:-5432}/${KC_DB_DATABASE}
+      KC_DB_USERNAME: ${POSTGRES_USER}
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
+
+      # ── HTTP ───────────────────────────────────────────────────────────────
+      KC_HTTP_PORT:             ${KC_HTTP_PORT:-8080}
+      KC_HOSTNAME:              ${KC_HOSTNAME:-localhost}
+      KC_HOSTNAME_STRICT:       "false"
+      KC_HOSTNAME_STRICT_HTTPS: "false"
+      KC_HTTP_ENABLED:          "true"
+
+      # ── Log ────────────────────────────────────────────────────────────────
+      KC_LOG_LEVEL: ${KC_LOG_LEVEL:-INFO}
+
+    volumes:
+      - ./realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:${KC_HTTP_PORT:-8080}/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 60s
+
+    restart: unless-stopped

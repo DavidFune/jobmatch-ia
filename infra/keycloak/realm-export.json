@@ -1,0 +1,76 @@
+{
+  "realm": "jobmatch",
+  "enabled": true,
+  "displayName": "JobMatch AI",
+  "displayNameHtml": "<strong>JobMatch AI</strong>",
+  "sslRequired": "none",
+  "registrationAllowed": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "accessTokenLifespan": 86400,
+
+  "clients": [
+    {
+      "clientId": "jobmatch-ui",
+      "name": "JobMatch UI",
+      "description": "Cliente público para o Gradio UI",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "rootUrl": "http://localhost:7860",
+      "baseUrl": "http://localhost:7860",
+      "redirectUris": [
+        "http://localhost:7860/*",
+        "http://localhost:8000/*"
+      ],
+      "webOrigins": [
+        "http://localhost:7860",
+        "http://localhost:8000"
+      ],
+      "protocol": "openid-connect",
+      "attributes": {
+        "post.logout.redirect.uris": "http://localhost:7860/*"
+      }
+    },
+    {
+      "clientId": "jobmatch-api",
+      "name": "JobMatch API",
+      "description": "Cliente confidencial para api-gateway e agent-service validarem tokens",
+      "enabled": true,
+      "publicClient": false,
+      "bearerOnly": true,
+      "protocol": "openid-connect"
+    }
+  ],
+
+  "roles": {
+    "realm": [
+      {
+        "name": "user",
+        "description": "Usuário padrão do JobMatch AI"
+      }
+    ]
+  },
+
+  "defaultRoles": ["user"],
+
+  "users": [
+    {
+      "username": "test@jobmatch.ai",
+      "email": "test@jobmatch.ai",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["user"]
+    }
+  ]
+}
