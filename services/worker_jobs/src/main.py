@@ -1,16 +1,6 @@
 """
-services/worker_jobs/src/main.py
 
-Ponto de entrada do worker_jobs.
-
-Responsabilidades:
-- Carregar variáveis de ambiente
-- Inicializar dependências (sessão, repositórios, adapters, use cases)
-- Instanciar e rodar o SQSConsumer em loop contínuo
-
-O worker roda indefinidamente até receber SIGTERM/SIGINT.
-O SQS garante que mensagens não processadas retornam à fila
-via visibility timeout.
+Ponto de entrada do worker_jobs otimizado para AWS ECS Fargate.
 """
 
 from __future__ import annotations
@@ -19,16 +9,19 @@ import asyncio
 import logging
 import os
 import signal
+from pathlib import Path
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
+from src.application.delete_job_chunks import DeleteJobChunksUseCase
+from src.application.process_job import ProcessJobUseCase
 from src.infrastructure.embeddings.embedding_factory import create_embedding_adapter
 from src.infrastructure.repositories.sqlalchemy.database import get_session_factory
-from src.infrastructure.repositories.sqlalchemy.pgvector_job_chunk_repository import PGVectorJobChunkRepository
-from src.application.process_job import ProcessJobUseCase
-from src.application.delete_job_chunks import DeleteJobChunksUseCase
+from src.infrastructure.repositories.sqlalchemy.pgvector_job_chunk_repository import (
+    PGVectorJobChunkRepository,
+)
 from src.infrastructure.sqs.sqs_consumer import SQSConsumer
 from src.infrastructure.sqs.sqs_publisher import SQSPublisher
 
@@ -38,57 +31,72 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# Arquivo monitorado pelo HEALTHCHECK do Docker/ECS
+HEALTHCHECK_FILE = Path("/tmp/healthy")
+
+
+def touch_heartbeat() -> None:
+    """Atualiza o timestamp do arquivo de heartbeat para o Healthcheck do Docker."""
+    try:
+        HEALTHCHECK_FILE.touch(exist_ok=True)
+    except Exception as exc:
+        logger.warning("Falha ao atualizar arquivo de heartbeat: %s", exc)
+
 
 async def run() -> None:
     """
-    Inicializa todas as dependências e roda o consumer em loop.
+    Inicializa dependências e executa o consumer SQS com suporte a Graceful Shutdown.
     """
     environment = os.getenv("ENVIRONMENT", "dev")
     logger.info("worker_jobs iniciando | ambiente=%s", environment)
 
-    # ── Sessão do banco ───────────────────────────────────────────────────────
+    # 1. Cria o heartbeat inicial no startup
+    touch_heartbeat()
+
+    # ── Dependências Globais & Connection Pools ────────────────────────────────
     session_factory = get_session_factory()
-
-    # ── Fila SQS ──────────────────────────────────────────────────────────────
     sqs_endpoint = os.getenv("SQS_ENDPOINT")
-    queue_api_gateway_url   = os.getenv("QUEUE_APIGATEWAY_URL", "queue-gateway")
-    queue_jobs_url          = os.getenv("QUEUE_JOBS_URL", "queue-jobs")
+    queue_api_gateway_url = os.getenv("QUEUE_APIGATEWAY_URL", "queue-gateway")
+    queue_jobs_url = os.getenv("QUEUE_JOBS_URL", "queue-jobs")
 
-    logger.info("Fila SQS resolvida: %s", queue_api_gateway_url)
-    logger.info("Fila SQS resolvida: %s", queue_jobs_url)
+    logger.info("Fila Inbound (Jobs): %s", queue_jobs_url)
+    logger.info("Fila Outbound (Gateway): %s", queue_api_gateway_url)
 
-    # ── Graceful shutdown ─────────────────────────────────────────────────────
+    embedding_adapter = create_embedding_adapter()
+
+    # Reutilização do Publisher de SQS para reuso de conexões HTTP
+    publisher = SQSPublisher(
+        sqs_endpoint=sqs_endpoint, queue_url=queue_api_gateway_url
+    )
+
+    # ── Signal Handling para Graceful Shutdown no ECS ─────────────────────────
     loop = asyncio.get_running_loop()
     stop = asyncio.Event()
+    current_poll_task: asyncio.Task | None = None
 
-    def _shutdown(sig):
-        logger.info("Sinal %s recebido — encerrando worker_jobs...", sig.name)
+    def _shutdown(sig: signal.Signals) -> None:
+        logger.info("Sinal %s recebido — iniciando graceful shutdown...", sig.name)
         stop.set()
-    embedding_adapter = create_embedding_adapter()
-    
+        # Cancela o poll que estiver aguardando na fila SQS
+        if current_poll_task and not current_poll_task.done():
+            current_poll_task.cancel()
+
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, _shutdown, sig)
 
-    # ── Consumer com sessão por poll ──────────────────────────────────────────
-    # A sessão é criada por ciclo de poll para evitar transações longas
-    # e garantir que cada mensagem tem sua própria unidade de trabalho.
+    # ── Loop Principal de Processamento ───────────────────────────────────────
     while not stop.is_set():
         async with session_factory() as session:
             chunk_repository = PGVectorJobChunkRepository(session)
 
-            publisher = SQSPublisher(
-                sqs_endpoint=sqs_endpoint,
-                queue_url=queue_api_gateway_url
-            )
-
             process_use_case = ProcessJobUseCase(
                 job_chunk_repository=chunk_repository,
                 embedding_port=embedding_adapter,
-                event_publisher=publisher
+                event_publisher=publisher,
             )
             delete_use_case = DeleteJobChunksUseCase(
                 job_chunk_repository=chunk_repository,
-                event_publisher=publisher
+                event_publisher=publisher,
             )
 
             consumer = SQSConsumer(
@@ -99,15 +107,31 @@ async def run() -> None:
             )
 
             try:
-                await asyncio.wait_for(consumer._poll(), timeout=25.0)
+                # Executa o poll registrando a task corrente para cancelamento gracioso
+                current_poll_task = asyncio.create_task(consumer._poll())
+                await asyncio.wait_for(asyncio.shield(current_poll_task), timeout=25.0)
             except asyncio.TimeoutError:
+                # Normal quando não há mensagens na fila durante o timeout
                 pass
             except asyncio.CancelledError:
+                logger.info("Polling cancelado para encerramento do worker.")
                 break
+            except Exception as exc:
+                logger.error("Erro não tratado durante o poll: %s", exc, exc_info=True)
+            finally:
+                # Garante atualização do heartbeat a cada iteração do loop
+                touch_heartbeat()
+
+    logger.info("worker_jobs encerrado com sucesso.")
 
 
 def main() -> None:
-    asyncio.run(run())
+    try:
+        asyncio.run(run())
+    finally:
+        # Remove o arquivo de heartbeat ao desligar para evitar falsos saudáveis
+        if HEALTHCHECK_FILE.exists():
+            HEALTHCHECK_FILE.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

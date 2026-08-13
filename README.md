@@ -124,7 +124,7 @@ api-gateway → fila-perfil  → worker_profile → fila-gateway → api-gateway
 docker-compose up -d postgres localstack
 
 # Keycloak + Mailpit (email dev)
-docker-compose -f infra/keycloak/docker-compose.keycloak.yml --env-file infra/keycloak/.env up -d
+docker-compose -f infra/keycloak/docker-compose.yml --env-file infra/keycloak/.env up -d
 ```
 
 ### Subindo os serviços

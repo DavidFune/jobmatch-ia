@@ -1,4 +1,4 @@
-# infra/keycloak/docker-compose.keycloak.yml
+# infra/keycloak/docker-compose.yml
 #
 # Keycloak 26.7.1 + Mailpit (SMTP dev)
 #
@@ -12,7 +12,7 @@
 #   3. Copiar .env.example para .env e preencher as variáveis
 #
 # Uso:
-#   docker-compose -f infra/keycloak/docker-compose.keycloak.yml --env-file .env up -d
+#   docker-compose -f infra/keycloak/docker-compose.yml --env-file .env up -d
 #
 # Interfaces:
 #   Keycloak admin:  http://localhost:8080
