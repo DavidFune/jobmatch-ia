@@ -114,14 +114,14 @@ async def node_analyze(
     try:
         from src.infrastructure.repositories.sqlalchemy.sqlalchemy_analysis_repository import SQLAlchemyAnalysisRepository
         from src.infrastructure.vector_search.pgvector_search_adapter import PGVectorSearchAdapter
-        from src.infrastructure.embeddings.ollama_embedding_adapter import OllamaEmbeddingAdapter
+        from src.infrastructure.embeddings.embedding_factory import create_embedding_adapter
         from src.infrastructure.llm.ollama_llm_adapter import OllamaLLMAdapter
 
         use_case = AnalyzeJobUseCase(
             analysis_repository=SQLAlchemyAnalysisRepository(session),
             vector_search=PGVectorSearchAdapter(session),
             llm_port=OllamaLLMAdapter(),
-            embedding_port=OllamaEmbeddingAdapter(),
+            embedding_port=create_embedding_adapter(),
         )
 
         logger.info("Iniciando análise | job_id=%s profile_id=%s", job_id, profile_id)

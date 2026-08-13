@@ -19,7 +19,7 @@ from src.application.analyze_job import AnalyzeJobInput, AnalyzeJobUseCase
 from src.infrastructure.repositories.sqlalchemy.database import get_session
 from src.infrastructure.repositories.sqlalchemy.sqlalchemy_analysis_repository import SQLAlchemyAnalysisRepository
 from src.infrastructure.vector_search.pgvector_search_adapter import PGVectorSearchAdapter
-from src.infrastructure.embeddings.ollama_embedding_adapter import OllamaEmbeddingAdapter
+from src.infrastructure.embeddings.embedding_factory import create_embedding_adapter
 from src.infrastructure.llm.ollama_llm_adapter import OllamaLLMAdapter
 
 router = APIRouter(prefix="/analyze", tags=["analyze"])
@@ -80,7 +80,7 @@ async def analyze_job(
         analysis_repository=SQLAlchemyAnalysisRepository(session),
         vector_search=PGVectorSearchAdapter(session),
         llm_port=OllamaLLMAdapter(),
-        embedding_port=OllamaEmbeddingAdapter(),
+        embedding_port=create_embedding_adapter(),
     )
 
     output = await use_case.execute(AnalyzeJobInput(

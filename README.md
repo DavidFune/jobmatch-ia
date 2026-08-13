@@ -187,4 +187,4 @@ analyses        — histórico de análises (job_id + profile_id por valor)
 
 **David Fune (DavDev)** — Senior Backend Engineer & Software Architect  
 MBA em Arquitetura Full Cycle — Faculdade Full Cycle (2025–2027)  
-[LinkedIn](https://linkedin.com/in/davidfune) · [GitHub](https://github.com/davdev)
+[LinkedIn](https://www.linkedin.com/in/david-fune-463b99aa/) · [GitHub](https://github.com/DavidFune)
