@@ -27,8 +27,6 @@ load_dotenv()
 from src.infrastructure.embeddings.embedding_factory import create_embedding_adapter
 from src.infrastructure.repositories.sqlalchemy.database import get_session_factory
 from src.infrastructure.repositories.sqlalchemy.pgvector_job_chunk_repository import PGVectorJobChunkRepository
-from src.infrastructure.embeddings.ollama_embedding_adapter import OllamaEmbeddingAdapter
-from src.infrastructure.embeddings.openai_embedding_adapter import OpenAIEmbeddingAdapter
 from src.application.process_job import ProcessJobUseCase
 from src.application.delete_job_chunks import DeleteJobChunksUseCase
 from src.infrastructure.sqs.sqs_consumer import SQSConsumer

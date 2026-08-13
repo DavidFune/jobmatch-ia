@@ -1,25 +1,49 @@
-FROM python:3.13-slim
+# ── Stage 1: Builder ──────────────────────────────────────────────────────────
+FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
+# Configurações do uv para máxima performance de build
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
 
-RUN pip install --no-cache-dir uv
+# Copia o executável do uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
-COPY pyproject.toml .
-RUN uv pip install --system -e .
+# 1. Copia os manifestos de dependência (incluindo o lockfile)
+COPY pyproject.toml uv.lock ./
 
-COPY src/ ./src/
+# 2. Instala dependências usando Cache Mount (evita downloads repetidos)
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --no-dev --frozen --no-install-project
 
-# imports partem de src/ — ex: from src.domain.analysis import Analysis
-ENV PYTHONPATH=/app
+# ── Stage 2: Runtime ──────────────────────────────────────────────────────────
+FROM python:3.12-slim AS runtime
+
+WORKDIR /app
+
+# Variáveis de ambiente essenciais para produção
+ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONPATH="/app/src" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+# Cria usuário/grupo de sistema seguro (sem shell interativo / non-login)
+RUN groupadd -g 1001 appgroup && \
+    useradd -r -u 1001 -g appgroup -s /sbin/nologin appuser
+
+# Copia dependências e código-fonte definindo a posse direto na instrução COPY
+COPY --from=builder --chown=appuser:appgroup /app/.venv /app/.venv
+COPY --chown=appuser:appgroup src/ ./src/
+
+# Troca para usuário não-root
+USER appuser
 
 EXPOSE 8001
 
-HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 \
+# Healthcheck zero-dependency ajustado para a porta 8001
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"
 
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8001"]
+# Execução na porta 8001 com suporte a Load Balancers e Proxies
+CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8001", "--proxy-headers", "--forwarded-allow-ips=*"]
