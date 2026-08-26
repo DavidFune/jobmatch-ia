@@ -1,0 +1,273 @@
+# name: CD
+
+# on:
+#   push:
+#     branches: [main]
+#     paths:
+#       - "services/**"
+#       - "infra/cloudformation/**"
+#       - ".github/workflows/cd.yml"
+
+# concurrency:
+#   group: cd-production
+#   cancel-in-progress: false
+
+# # Obrigatório para autenticação via AWS OIDC
+# permissions:
+#   id-token: write
+#   contents: read
+
+# env:
+#   AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+#   ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+#   ECS_CLUSTER: jobmatch-prod
+
+# jobs:
+
+#   # ── 1. Detecção de Mudanças ──────────────────────────────────────────────────
+#   detect-changes:
+#     name: Detectar Mudanças
+#     runs-on: ubuntu-latest
+#     outputs:
+#       api_gateway:    ${{ steps.filter.outputs.api_gateway }}
+#       worker_jobs:    ${{ steps.filter.outputs.worker_jobs }}
+#       worker_profile: ${{ steps.filter.outputs.worker_profile }}
+#       agent_service:  ${{ steps.filter.outputs.agent_service }}
+#       gradio_ui:      ${{ steps.filter.outputs.gradio_ui }}
+#       infra:          ${{ steps.filter.outputs.infra }}
+
+#     steps:
+#       - uses: actions/checkout@v4
+
+#       - uses: dorny/paths-filter@v3
+#         id: filter
+#         with:
+#           filters: |
+#             api_gateway:
+#               - "services/api_gateway/**"
+#             worker_jobs:
+#               - "services/worker_jobs/**"
+#             worker_profile:
+#               - "services/worker_profile/**"
+#             agent_service:
+#               - "services/agent_service/**"
+#             gradio_ui:
+#               - "services/gradio_ui/**"
+#             infra:
+#               - "infra/cloudformation/**"
+
+#   # ── 2. Build & Push ECR (com Cache de Camadas GHA) ───────────────────────────
+#   build:
+#     name: Build & Push — ${{ matrix.service }}
+#     runs-on: ubuntu-latest
+#     needs: detect-changes
+#     environment: production
+
+#     strategy:
+#       fail-fast: false
+#       matrix:
+#         include:
+#           - service: api_gateway
+#             changed: ${{ needs.detect-changes.outputs.api_gateway }}
+#             ecr-repo: jobmatch/api-gateway
+#           - service: worker_jobs
+#             changed: ${{ needs.detect-changes.outputs.worker_jobs }}
+#             ecr-repo: jobmatch/worker-jobs
+#           - service: worker_profile
+#             changed: ${{ needs.detect-changes.outputs.worker_profile }}
+#             ecr-repo: jobmatch/worker-profile
+#           - service: agent_service
+#             changed: ${{ needs.detect-changes.outputs.agent_service }}
+#             ecr-repo: jobmatch/agent-service
+#           - service: gradio_ui
+#             changed: ${{ needs.detect-changes.outputs.gradio_ui }}
+#             ecr-repo: jobmatch/gradio-ui
+
+#     if: matrix.changed == 'true' || needs.detect-changes.outputs.infra == 'true'
+
+#     steps:
+#       - uses: actions/checkout@v4
+
+#       - name: Autenticação AWS via OIDC
+#         uses: aws-actions/configure-aws-credentials@v4
+#         with:
+#           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+#           aws-region: ${{ env.AWS_REGION }}
+
+#       - name: Login no Amazon ECR
+#         uses: aws-actions/amazon-ecr-login@v2
+
+#       - name: Setup Docker Buildx
+#         uses: docker/setup-buildx-action@v3
+
+#       - name: Build e Push da Imagem
+#         uses: docker/build-push-action@v6
+#         with:
+#           context: services/${{ matrix.service }}
+#           push: true
+#           tags: |
+#             ${{ env.ECR_REGISTRY }}/${{ matrix.ecr-repo }}:${{ github.sha }}
+#             ${{ env.ECR_REGISTRY }}/${{ matrix.ecr-repo }}:latest
+#           cache-from: type=gha,scope=${{ matrix.service }}
+#           cache-to: type=gha,scope=${{ matrix.service }},mode=max
+
+#   # ── 3. Database Migration (Fargate Task Efêmera) ─────────────────────────────
+#   migrate:
+#     name: Database Migration
+#     runs-on: ubuntu-latest
+#     needs: [detect-changes, build]
+#     environment: production
+#     # Roda se houve mudança em infra ou se qualquer serviço foi buildado
+#     if: always() && (needs.detect-changes.outputs.infra == 'true' || needs.build.result == 'success')
+
+#     steps:
+#       - name: Autenticação AWS via OIDC
+#         uses: aws-actions/configure-aws-credentials@v4
+#         with:
+#           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+#           aws-region: ${{ env.AWS_REGION }}
+
+#       - name: Executa Migration Task no ECS
+#         run: |
+#           echo "Disparando Task de Migração no cluster ${{ env.ECS_CLUSTER }}..."
+          
+#           TASK_ARN=$(aws ecs run-task \
+#             --cluster ${{ env.ECS_CLUSTER }} \
+#             --task-definition jobmatch-migration \
+#             --launch-type FARGATE \
+#             --network-configuration "awsvpcConfiguration={subnets=[${{ secrets.PRIVATE_SUBNET_ID }}],securityGroups=[${{ secrets.ECS_SG_ID }}],assignPublicIp=DISABLED}" \
+#             --query 'tasks[0].taskArn' \
+#             --output text)
+
+#           if [ -z "$TASK_ARN" ] || [ "$TASK_ARN" == "None" ]; then
+#             echo "Falha ao instanciar a Task de migração."
+#             exit 1
+#           fi
+
+#           echo "Task ARN: $TASK_ARN"
+
+#           # Aguarda a conclusão da execução (bloqueante)
+#           aws ecs wait tasks-stopped --cluster ${{ env.ECS_CLUSTER }} --tasks "$TASK_ARN"
+
+#           # Validação estrita do encerramento
+#           CONTAINER_DETAILS=$(aws ecs describe-tasks \
+#             --cluster ${{ env.ECS_CLUSTER }} \
+#             --tasks "$TASK_ARN" \
+#             --query 'tasks[0].containers[0].[exitCode,reason]' \
+#             --output text)
+
+#           EXIT_CODE=$(echo "$CONTAINER_DETAILS" | awk '{print $1}')
+#           REASON=$(echo "$CONTAINER_DETAILS" | cut -f2- -d$'\t')
+
+#           echo "Exit Code da Migração: $EXIT_CODE"
+#           if [ "$EXIT_CODE" != "0" ]; then
+#             echo "Erro na execução da migration. Motivo: $REASON"
+#             exit 1
+#           fi
+
+#   # ── 4. Deploy (CloudFormation + Atualização Atômica ECS) ──────────────────────
+#   deploy:
+#     name: Deploy Services & Infra
+#     runs-on: ubuntu-latest
+#     needs: [detect-changes, build, migrate]
+#     environment: production
+
+#     steps:
+#       - uses: actions/checkout@v4
+
+#       - name: Autenticação AWS via OIDC
+#         uses: aws-actions/configure-aws-credentials@v4
+#         with:
+#           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+#           aws-region: ${{ env.AWS_REGION }}
+
+#       # Executa IaC APENAS se houver alterações no diretório infra/cloudformation/
+#       - name: Deploy Stacks CloudFormation
+#         if: needs.detect-changes.outputs.infra == 'true'
+#         run: |
+#           STACKS=(
+#             "01-ecr:infra/cloudformation/01-ecr.yml"
+#             "02-vpc:infra/cloudformation/02-vpc.yml"
+#             "03-alb:infra/cloudformation/03-alb.yml"
+#             "04-secrets:infra/cloudformation/04-secrets.yml"
+#             "05-rds:infra/cloudformation/05-rds.yml"
+#             "06-sqs:infra/cloudformation/06-sqs.yml"
+#             "07-ecs-cluster:infra/cloudformation/07-ecs-cluster.yml"
+#             "08-ecs-services:infra/cloudformation/08-ecs-services.yml"
+#           )
+
+#           for ENTRY in "${STACKS[@]}"; do
+#             NAME="${ENTRY%%:*}"
+#             FILE="${ENTRY##*:}"
+#             echo ">>> Deployando CloudFormation Stack: jobmatch-$NAME"
+#             aws cloudformation deploy \
+#               --template-file "$FILE" \
+#               --stack-name "jobmatch-$NAME" \
+#               --parameter-overrides \
+#                   ImageTag=${{ github.sha }} \
+#                   Environment=production \
+#               --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM \
+#               --no-fail-on-empty-changeset
+#           done
+
+#       # Atualização atômica de cada Task Definition com o novo SHA
+#       - name: Atualiza Task Definitions e ECS Services
+#         run: |
+#           # Mapa: [service_folder]="ecs_service_name:task_family:container_name:ecr_repo"
+#           declare -A SERVICE_CONFIG=(
+#             ["api_gateway"]="jobmatch-api-gateway:jobmatch-api-gateway:api-gateway:jobmatch/api-gateway"
+#             ["worker_jobs"]="jobmatch-worker-jobs:jobmatch-worker-jobs:worker-jobs:jobmatch/worker-jobs"
+#             ["worker_profile"]="jobmatch-worker-profile:jobmatch-worker-profile:worker-profile:jobmatch/worker-profile"
+#             ["agent_service"]="jobmatch-agent-service:jobmatch-agent-service:agent-service:jobmatch/agent-service"
+#             ["gradio_ui"]="jobmatch-gradio-ui:jobmatch-gradio-ui:gradio-ui:jobmatch/gradio-ui"
+#           )
+
+#           SERVICES_TO_WAIT=()
+
+#           for SVC in "api_gateway" "worker_jobs" "worker_profile" "agent_service" "gradio_ui"; do
+#             # Obtém status do path-filter
+#             CHANGED="${{ needs.detect-changes.outputs[SVC] }}"
+#             INFRA_CHANGED="${{ needs.detect-changes.outputs.infra }}"
+
+#             if [ "$CHANGED" = "true" ] || [ "$INFRA_CHANGED" = "true" ]; then
+#               IFS=":" read -r ECS_SERVICE TASK_FAMILY CONTAINER_NAME ECR_REPO <<< "${SERVICE_CONFIG[$SVC]}"
+#               IMAGE_URI="${{ env.ECR_REGISTRY }}/${ECR_REPO}:${{ github.sha }}"
+
+#               echo ">>> Atualizando serviço $ECS_SERVICE com imagem $IMAGE_URI"
+
+#               # 1. Baixa a Task Definition ativa
+#               TASK_DEF_JSON=$(aws ecs describe-task-definition --task-definition "$TASK_FAMILY" --query 'taskDefinition')
+
+#               # 2. Gera nova revisão atualizando a imagem do container alvo
+#               NEW_TASK_DEF=$(echo "$TASK_DEF_JSON" | jq --arg IMAGE "$IMAGE_URI" --arg CONTAINER "$CONTAINER_NAME" \
+#                 '.containerDefinitions |= map(if .name == $CONTAINER then .image = $IMAGE else . end) |
+#                  del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)')
+
+#               # 3. Registra a nova revisão
+#               NEW_TASK_ARN=$(aws ecs register-task-definition --cli-input-json "$NEW_TASK_DEF" --query 'taskDefinition.taskDefinitionArn' --output text)
+#               echo "Nova Task Definition registrada: $NEW_TASK_ARN"
+
+#               # 4. Atualiza o serviço ECS para apontar para a nova revisão
+#               aws ecs update-service \
+#                 --cluster ${{ env.ECS_CLUSTER }} \
+#                 --service "$ECS_SERVICE" \
+#                 --task-definition "$NEW_TASK_ARN" \
+#                 --force-new-deployment > /dev/null
+
+#               SERVICES_TO_WAIT+=("$ECS_SERVICE")
+#             fi
+#           done
+
+#           # Salva a lista de serviços para o step de estabilização
+#           echo "SERVICES_DEPLOYED=${SERVICES_TO_WAIT[*]}" >> $GITHUB_ENV
+
+#       # Validação de estabilização sem erros de sintaxe bash
+#       - name: Aguarda Estabilização dos Serviços no ECS
+#         if: env.SERVICES_DEPLOYED != ''
+#         run: |
+#           read -r -a SERVICES_ARRAY <<< "${{ env.SERVICES_DEPLOYED }}"
+#           echo "Aguardando estabilização de ${#SERVICES_ARRAY[@]} serviço(s): ${SERVICES_ARRAY[*]}"
+#           aws ecs wait services-stable \
+#             --cluster ${{ env.ECS_CLUSTER }} \
+#             --services "${SERVICES_ARRAY[@]}"
+#           echo "Deploy concluído com sucesso. Todos os serviços estão estáveis."

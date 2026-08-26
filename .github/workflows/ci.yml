@@ -1,0 +1,95 @@
+# name: CI
+
+# on:
+#   pull_request:
+#     branches: [main]
+#     paths:
+#       - "services/**"
+#       - "pyproject.toml"
+#       - "uv.lock"
+#       - ".github/workflows/ci.yml"
+
+# concurrency:
+#   group: ci-${{ github.event.pull_request.number || github.ref }}
+#   cancel-in-progress: true
+
+# jobs:
+
+#   # ── 1. DevSecOps: Verificação de Segredos Vazados ───────────────────────────
+#   security-scan:
+#     name: Security — Secret Leak Scan
+#     runs-on: ubuntu-latest
+#     steps:
+#       - uses: actions/checkout@v4
+#         with:
+#           fetch-depth: 0 # Necessário para o gitleaks analisar o histórico do PR
+
+#       - name: Gitleaks Scan
+#         uses: gitleaks/gitleaks-action@v2
+#         env:
+#           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+#   # ── 2. Quality: Linting e Formatação de Código ─────────────────────────────
+#   lint:
+#     name: Quality — Ruff Check & Format
+#     runs-on: ubuntu-latest
+#     steps:
+#       - uses: actions/checkout@v4
+
+#       - uses: astral-sh/setup-uv@v5
+#         with:
+#           version: "latest"
+#           enable-cache: true
+
+#       - name: Configura Python 3.12
+#         run: uv python install 3.12
+
+#       - name: Instala Ruff
+#         run: uv tool install ruff
+
+#       - name: Análise Estática (Linter)
+#         run: uv tool run ruff check services/
+
+#       - name: Validação de Formatação
+#         run: uv tool run ruff format --check services/
+
+#   # ── 3. Testes Unitários Isolados (Matrix) ──────────────────────────────────
+#   unit-tests:
+#     name: Unit Tests — ${{ matrix.service }}
+#     runs-on: ubuntu-latest
+#     needs: [lint, security-scan]
+
+#     strategy:
+#       fail-fast: false  # Permite ver todos os testes com falha de uma só vez
+#       matrix:
+#         service:
+#           - api-gateway
+#           - worker_jobs
+#           - worker_profile
+#           - agent_service
+#           - gradio_ui
+
+#     defaults:
+#       run:
+#         working-directory: services/${{ matrix.service }}
+
+#     steps:
+#       - uses: actions/checkout@v4
+
+#       - uses: astral-sh/setup-uv@v5
+#         with:
+#           version: "latest"
+#           enable-cache: true
+#           cache-dependency-glob: "services/${{ matrix.service }}/uv.lock"
+
+#       - name: Configura Python 3.12
+#         run: uv python install 3.12
+
+#       - name: Instala dependências em cache
+#         run: uv sync --frozen
+
+#       - name: Executa testes unitários com Pytest
+#         run: uv run pytest tests/unit/ -v --tb=short -q
+#         env:
+#           ENVIRONMENT: test
+#           PYTHONPATH: src
